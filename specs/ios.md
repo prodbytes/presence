@@ -81,6 +81,15 @@ The Swift counterpart of the Android layer
   devicectl device process launch --terminate-existing --device <UDID>
   com.nu01.presence` install and start it; it runs. What it does once
   open (the camera, sign-in) wasn't checked from the command line.
+- **`scripts/ios-install.sh`** (`devbox run ios-release`) does all of
+  that: it finds the paired iPhone (`IOS_DEVICE=<UDID>` picks one), builds
+  the release, installs over the app (keeping its data) and starts it. The
+  phone must be unlocked. Like `scripts/android-install.sh` it sets
+  `RBACR_URL` to GA rbacr (`https://rbacr.nu01.com`), the rbacr of the
+  production auth API the phone calls. A build without it takes `.env`'s
+  `RBACR_RC_URL`, meant for local web builds, and shows "No roles yet"
+  for everyone, `@nu01.com` admins included (2026-12-06, when RC rbacr no
+  longer existed).
 - **The Mac's team is a free Personal Team** (`LMX88986F3`), and Apple
   doesn't give free teams the Sign in with Apple capability: since
   `Runner.entitlements` asks for it, a phone build fails to sign ("Personal

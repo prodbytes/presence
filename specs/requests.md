@@ -7557,3 +7557,22 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        plugin, Android enables core library desugaring, compiles against
        API 37 and uses AGP 9.1.1; `RollingCamera` takes the encoder
        capabilities as nullable, as API 37 declares them.
+
+515. **The iPhone build asks GA rbacr: "No roles yet" for an admin.** (2026-12-06)
+     - Asked: the iPhone shows "No roles yet" for julio@nu01.com, who
+       should be an admin in rbacr; verify the rbacr repository, its
+       deployed service and its use here; every `@nu01.com` identity
+       should be admin in all systems.
+     - Found: GA rbacr (`https://rbacr.nu01.com`, 0.1.202611071943-GA) is
+       right: its root list is `@nu01.com` (R1), so every `@nu01.com`
+       address is a root and holds every role of every system (admin in
+       grigri, presence, tabcam and tabscan), and it accepts the iOS
+       client's ID tokens. Both auth APIs (GA and RC) use GA rbacr. The
+       iPhone had been built by hand without `RBACR_URL`, so the app
+       asked `.env`'s `RBACR_RC_URL`, `https://rc.rbacr.nu01.com`, whose
+       stacks were deleted on 2026-11-30 (with presence's RC stacks) and
+       whose name no longer resolves.
+     - Changed: new `scripts/ios-install.sh` (`devbox run ios-release`)
+       builds, installs and starts the release on the paired iPhone with
+       GA rbacr, as `scripts/android-install.sh` does for Android.
+     - Specs: [iOS](ios.md).
