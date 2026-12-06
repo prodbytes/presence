@@ -1112,6 +1112,16 @@
       }
     }
   },
+  "eventsGroup": "Group events by subject and tag",
+  "eventsGroupCount": "{count, plural, =1{1 event} other{{count} events}}",
+  "@eventsGroupCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "eventsGroupOther": "No subject or tag",
   "eventsHideNoOne": "Hide events with no one in them",
   "eventsHideSystem": "Hide system events",
   "eventsNoGrabs": "No grabs yet: system events are hidden",
@@ -1131,6 +1141,7 @@
   "eventsShowEveryDevice": "Show every device's events",
   "eventsShowNoOne": "Show events with no one in them",
   "eventsShowSystem": "Show system events",
+  "eventsUngroup": "Show events ungrouped, newest first",
   "eventsUpload": "Upload an event",
   "eventsUploadFailed": "Couldn't upload the event",
   "eventsUploadNotEvent": "That file isn't a Presence event",
@@ -2092,6 +2103,14 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "subjectsFilterTag": "Show the events tagged {tag}",
+  "@subjectsFilterTag": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
       }
     }
   },

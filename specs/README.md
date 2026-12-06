@@ -39,6 +39,10 @@ their data.
   subjects and the events.
 - [Events](events.md): the event timeline and the app-wide event bus;
   searching "do a barrel roll" spins the screen.
+- [Grouped events](event-groups.md): on by default, a toggle in the
+  events' top row; the list grouped by named subject, then general
+  subject (human, cat), then tag, and the map each group's latest event;
+  off, one list newest first and the latest events on the map.
 - [Event files](event-files.md): Download on each event card saves the
   event, its clip and recording as one JSON file (opened, readable
   anywhere); Upload in the events' top row takes such a file in, into the

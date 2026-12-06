@@ -37,8 +37,8 @@ the separate Events and Subjects tabs.
 - **Above each event's card,** the **device it was taken on**, small and
   quiet (a fetched camera's name before it: "Garden | device"), with
   the card's buttons together at its top right; tapping it sets the search to the device's ID, which shows only
-  that device's events in the events list (every device by default; the
-  map keeps every subject); tapped again, the search clears. A device's name
+  that device's events in the events list and on the map (every device
+  by default); tapped again, the search clears. A device's name
   tapped anywhere else in the app (an event's details, the account
   sheet, the All grid) comes here the same way (see
   [Navigation](navigation.md)). See [Events](events.md).
@@ -59,13 +59,15 @@ the separate Events and Subjects tabs.
 - It fits a 320 dp phone without overflowing: the open search field gets
   narrower.
 - **Wide screens (720 dp and up), two columns:**
-  - **left:** the **map of every subject**, all at once (the signed-in
-    profile's events only; searches, a device's ID included, don't change
-    it), in a rounded, outlined frame: **one dot per subject, at their
-    latest event that has a location** (however old, and however many
-    newer ones have none), in their own color, with **the subject's name
-    beside it** in a pill edged in their color. It is **fitted to show
-    every subject's dot** (at most zoom 17, so a lone one is at street
+  - **left:** the **map of the events the list shows** (the signed-in
+    profile's, through the same search and toggles, a device's ID
+    included), in a rounded, outlined frame. **Grouped** (the default,
+    [Grouped events](event-groups.md)): **one dot per group** (each named
+    subject, general subject and tag) **at its latest event that has a
+    location** (however old, and however many newer ones have none), in
+    its color, with **its name beside it** in a pill edged in that color.
+    **Ungrouped:** the latest events with a location, fading with age. It
+    is **fitted to show every dot** (at most zoom 17, so a lone one is at street
     level), once the events load too, and fitted again whenever a dot
     changes (a subject seen somewhere new, added or gone) until the map
     is moved by hand; then it stays put. It has **zoom buttons** (see
@@ -133,7 +135,7 @@ the separate Events and Subjects tabs.
   one matches as text. `device_events_test.dart`: see
   [Navigation](navigation.md). `subjects_test.dart` also checks that
   tapping an event's device takes the other device's events off the list
-  while the map keeps every subject. `system_events_test.dart`: signed in
+  and its subjects off the map. `system_events_test.dart`: signed in
   (RBAC), only the clip shows until the system events toggle is turned on,
   and the choice stays across tabs; with no grabs, the hidden-events
   message; in DEV, system events show by default and hide when turned off;

@@ -418,7 +418,7 @@ void main() {
   testWidgets('the events with no one toggle sits beside the system events '
       'one, and hides the clips with no one while off', (tester) async {
     log.addHistory([noOne(4)]);
-    final filters = EventFilters(showEventsWithNoOne: false);
+    final filters = EventFilters(showEventsWithNoOne: false, grouped: false);
     addTearDown(filters.dispose);
     await show(tester, width: 390, filters: filters);
     final toggle = tester.getRect(noOneToggle());

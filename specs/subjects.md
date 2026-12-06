@@ -32,23 +32,28 @@ app, as opposed to a clip's **Tags** (things seen, like "bottle"; see
 
 - Subjects show on the [Monitoring](monitoring.md) tab, on the map and on
   the events' cards; there is no subjects list.
-- **The subjects map** (`SubjectsMap`) shows **every subject at once,
-  each at their latest event that has a location**: one solid dot per
-  subject, in **the subject's color**, at the newest of their events with
-  a location (`latestLocated`), however old, and however many newer ones
-  have none (the `mapEvents` setting doesn't limit it). A subject with no
-  located event has no dot. It is **fitted to show every dot** and fitted
+- **The subjects map** (`SubjectsMap`) shows the events the events list
+  shows. **Grouped** (the default, [Grouped events](event-groups.md)) it
+  shows **every subject and tag at once, each at their latest event that
+  has a location**: one solid dot per group, in **its color** (a named
+  subject's own), at the newest of its events with a location, however
+  old, and however many newer ones have none (the `mapEvents` setting
+  doesn't limit it); named subjects first, then general subjects (human,
+  cat), then tags. A group with no located event has no dot.
+  **Ungrouped**, the latest `mapEvents` events with a location, fading
+  with age, without names. It is **fitted to show every dot** and fitted
   again as dots change until it's moved by hand (the whole world without
   any; see [the map's view](#the-maps-view)), has the tiles' credit and
   **zoom buttons**, and tapping a dot opens its event in the Monitoring
   tab's events list.
-- **Devices and searches:** the map counts every device's events (the
-  signed-in profile's only); the Monitoring tab's search, a device's ID
-  included, narrows the events list, not the map. A subject's own screen
-  also shows every device.
-- **Names on the map:** beside each subject's dot, the
-  subject's name in a dark pill edged in their color (up to 160 dp, cut
-  short with an ellipsis). Tapping it opens the subject's screen.
+- **Devices and searches:** the map follows the events list: the
+  Monitoring tab's search and toggles, a device's ID included, narrow
+  both (the signed-in profile's events only). A subject's own screen
+  shows every device.
+- **Names on the map:** beside each group's dot (grouped), its name in a
+  dark pill edged in its color (up to 160 dp, cut short with an
+  ellipsis). Tapping a named subject's opens the subject's screen; a
+  general subject's or tag's filters the events by it.
 - **On each clip's card** (`EventSubjects`): every subject tagged on it,
   once, as written there, each in a **round** (pill) border and after a
   **square in the subject's color**, to match them with their dots on the

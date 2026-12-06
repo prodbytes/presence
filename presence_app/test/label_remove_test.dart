@@ -131,7 +131,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    /// [key] on the card of `event-<minute>`.
+    /// [key] on the cards of `event-<minute>`: grouped, the event shows
+    /// once per subject and tag on it.
     Finder onCard(String minute, String key) => find.descendant(
       of: find.byWidgetPredicate(
         (w) => w is ClipEventCard && w.event.id == 'event-$minute',
@@ -149,7 +150,7 @@ void main() {
       tester,
     ) async {
       await show(tester);
-      expect(onCard('2', 'event-subject-remove-ana'), findsOneWidget);
+      expect(onCard('2', 'event-subject-remove-ana'), findsWidgets);
       expect(find.byKey(const Key('subjects-label-ana')), findsOneWidget);
       expect(find.byKey(const Key('subjects-dot-rex-event-2')), findsOneWidget);
       await tester.tap(find.byKey(const Key('event-search-open')));
@@ -158,12 +159,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(count(tester), '2 / 2');
 
-      await tester.tap(onCard('2', 'event-subject-remove-rex'));
+      await tester.tap(onCard('2', 'event-subject-remove-rex').first);
       await tester.pumpAndSettle();
 
       // Gone from that card, its map dot and the search; still on the other.
       expect(onCard('2', 'event-subject-rex'), findsNothing);
-      expect(onCard('1', 'event-subject-rex'), findsOneWidget);
+      expect(onCard('1', 'event-subject-rex'), findsWidgets);
       expect(find.byKey(const Key('subjects-dot-rex-event-2')), findsNothing);
       expect(find.byKey(const Key('subjects-dot-rex-event-1')), findsOneWidget);
       expect(count(tester), '1 / 2');
@@ -174,7 +175,7 @@ void main() {
       // Ana's only event: she's no subject any more.
       await tester.enterText(find.byKey(const Key('event-search')), '');
       await tester.pumpAndSettle();
-      await tester.tap(onCard('2', 'event-subject-remove-ana'));
+      await tester.tap(onCard('2', 'event-subject-remove-ana').first);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('subjects-label-ana')), findsNothing);
       expect(subjectsOf(log.events).map((s) => s.id), ['rex']);
@@ -191,7 +192,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(count(tester), '1 / 2');
 
-      await tester.tap(onCard('2', 'clip-object-remove-cat'));
+      await tester.tap(onCard('2', 'clip-object-remove-cat').first);
       await tester.pumpAndSettle();
       expect(count(tester), '0 / 2');
       expect(event('event-2').toRecord()['objectTags'], [
@@ -201,10 +202,10 @@ void main() {
       await tester.enterText(find.byKey(const Key('event-search')), '');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('clip-object-cat')), findsNothing);
-      expect(find.byKey(const Key('clip-object-bicycle')), findsOneWidget);
+      expect(onCard('2', 'clip-object-bicycle'), findsWidgets);
       expect(
         find.byTooltip('Remove tag bicycle from this event'),
-        findsOneWidget,
+        findsWidgets,
       );
     });
   });

@@ -2,28 +2,32 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'event_groups.dart';
 import 'events.dart';
 import 'l10n/l10n.dart';
 import 'session_memory.dart';
 
 /// What the Monitoring tab shows of the [EventLog], in one place: the "Show
 /// system events" toggle ([showSystemEvents]), the "Show events with no
-/// one" toggle ([showEventsWithNoOne]) and the search ([search]), which a
+/// one" toggle ([showEventsWithNoOne]), grouped mode ([grouped]) and the
+/// search ([search]), which a
 /// device's ID narrows to that device's events ([showDevice]), plus the
 /// event asked to be opened ([focus]). Kept by the home screen so the choices survive the
 /// tab being rebuilt; the timeline, the count and the subjects map all read
 /// the same [viewOf], so they always agree.
 ///
-/// Notifies when [showSystemEvents], [showEventsWithNoOne] or [search]
-/// change;
+/// Notifies when [showSystemEvents], [showEventsWithNoOne], [grouped] or
+/// [search] change;
 /// [focusRequests] notifies, separately, when an event is asked for.
 class EventFilters extends ChangeNotifier {
   EventFilters({
     bool showSystemEvents = true,
     bool showEventsWithNoOne = true,
+    bool grouped = true,
     String search = '',
   }) : showSystemEvents = ValueNotifier(showSystemEvents),
        showEventsWithNoOne = ValueNotifier(showEventsWithNoOne),
+       grouped = ValueNotifier(grouped),
        search = ValueNotifier(search) {
     for (final part in _parts) {
       part.addListener(notifyListeners);
@@ -49,6 +53,7 @@ class EventFilters extends ChangeNotifier {
     final filters = EventFilters(
       showSystemEvents: of<bool>('system') ?? showSystemEvents,
       showEventsWithNoOne: of<bool>('noOne') ?? showEventsWithNoOne,
+      grouped: of<bool>('grouped') ?? true,
       search: of<String>('search') ?? '',
     );
     filters.addListener(
@@ -57,6 +62,7 @@ class EventFilters extends ChangeNotifier {
         jsonEncode({
           'system': filters.showSystemEvents.value,
           'noOne': filters.showEventsWithNoOne.value,
+          'grouped': filters.grouped.value,
           'search': filters.search.value,
         }),
       ),
@@ -76,6 +82,12 @@ class EventFilters extends ChangeNotifier {
   /// ([EventTimeline.hasSomeone]). Other events aren't affected.
   final ValueNotifier<bool> showEventsWithNoOne;
 
+  /// Whether the events show grouped ([GroupEvents], on by default): the
+  /// list under a header per subject, then per tag ([groupEvents]), and
+  /// the map each group's latest event; off, one list, newest first, and
+  /// the map the latest events.
+  final ValueNotifier<bool> grouped;
+
   /// The [EventSearch] text: only the events it matches ([eventMatches])
   /// show; blank, every one. A device's whole ID shows only that device's
   /// events ([showDevice]).
@@ -84,6 +96,7 @@ class EventFilters extends ChangeNotifier {
   List<ValueNotifier<Object?>> get _parts => [
     showSystemEvents,
     showEventsWithNoOne,
+    grouped,
     search,
   ];
 
@@ -227,6 +240,22 @@ class EventFilters extends ChangeNotifier {
       shown: _shown,
       device: _searched,
     );
+  }
+
+  (Object, int)? _groupsKey;
+  List<EventGroup> _groups = const [];
+
+  /// [shown] (an [EventView.shown]) grouped by subject, then by tag
+  /// ([groupEvents]), worked out again only when [shown] is another list
+  /// or a clip's tags changed ([tagsVersion]: [EventLog.annotationsVersion]),
+  /// so the list and the map share one pass.
+  List<EventGroup> groupsOf(List<AppEvent> shown, int tagsVersion) {
+    final key = (shown, tagsVersion);
+    if (!_sameKey(key, _groupsKey)) {
+      _groupsKey = key;
+      _groups = groupEvents(shown);
+    }
+    return _groups;
   }
 
   /// Keys are records whose first field is a list, compared by identity

@@ -175,6 +175,15 @@ Future<void> showEvents(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Turns the Monitoring tab's grouped mode off (on by default), so each
+/// event shows once, newest first.
+Future<void> ungroupEvents(WidgetTester tester) async {
+  final toggle = find.byKey(const Key('events-grouped'));
+  if (tester.widget<IconButton>(toggle).isSelected != true) return;
+  await tester.tap(toggle);
+  await tester.pumpAndSettle();
+}
+
 /// Turns on the Monitoring tab's "Show system events" toggle (off by
 /// default outside DEV), so plain events such as "Application started" show.
 Future<void> revealSystemEvents(WidgetTester tester) async {
