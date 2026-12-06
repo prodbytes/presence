@@ -156,7 +156,7 @@ void main() {
     });
     tearDown(() => bus.close());
 
-    Future<void> show(WidgetTester tester) async {
+    Future<void> show(WidgetTester tester, {bool grouped = true}) async {
       // Wide: the subjects list runs down the right.
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
@@ -168,6 +168,7 @@ void main() {
               log: log,
               config: config,
               tiles: const SizedBox(),
+              filters: grouped ? null : ungrouped(),
             ),
           ),
         ),
@@ -184,7 +185,8 @@ void main() {
         .opacity;
 
     testWidgets("each event shows its subjects, and updates", (tester) async {
-      await show(tester);
+      // Ungrouped: each card once.
+      await show(tester, grouped: false);
       expect(find.byKey(const Key('event-subjects')), findsNothing);
 
       log.addHistory([
@@ -522,8 +524,8 @@ void main() {
       expect(out.onPressed, isNull, reason: 'already as far out as it goes');
     });
 
-    testWidgets("the map keeps every subject while an event's device is "
-        'tapped (searched for); the events follow the search', (tester) async {
+    testWidgets("the map follows the events while an event's device is "
+        'tapped (searched for): only its subjects stay', (tester) async {
       log.addHistory([
         clipWith(['Rex'], minutesAgo: 1, lat: 48.1)..deviceId = 'here',
         clipWith(['Ana'], minutesAgo: 2, lat: 48.1005)..deviceId = 'there',
@@ -564,10 +566,10 @@ void main() {
       expect(tester.widget<TextField>(search).controller!.text, 'here');
       expect(card('Rex'), findsOneWidget);
       expect(card('Ana'), findsNothing);
-      // Still every subject on the map.
+      // The map shows what the list shows.
       expect(rex, findsOneWidget);
-      expect(ana, findsOneWidget);
-      expect(find.byKey(const Key('subjects-label-ana')), findsOneWidget);
+      expect(ana, findsNothing);
+      expect(find.byKey(const Key('subjects-label-ana')), findsNothing);
     });
 
     testWidgets('on top, a map of every subject at its latest located '
@@ -812,4 +814,12 @@ class _NoLocation implements Locator {
   @override
   Future<({double latitude, double longitude, double? accuracy})> locate() =>
       Future.error(const LocationUnavailable('Location is off'));
+}
+
+/// Filters showing the events ungrouped: these tests are about the cards,
+/// once each, newest first.
+EventFilters ungrouped() {
+  final filters = EventFilters(grouped: false);
+  addTearDown(filters.dispose);
+  return filters;
 }

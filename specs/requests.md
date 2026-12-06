@@ -7519,3 +7519,22 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
      - Also: the test "failed passes back off…" (`cloud_sync_test.dart`)
        read `CloudSync.backoff` once, while the timer counts it down, and
        failed now and then; it now checks the backoff's peak (PR #453).
+
+513. **Grouped events: by subject and tag, on by default.** (2026-12-06)
+     - Asked: in the events view, a "grouped" mode, on by default, with
+       a button to turn it on and off; grouped, the events by subject and
+       tag, subjects first, every matching event in each group, and the
+       map each group's latest event; ungrouped, the events newest first
+       and the latest on the map. And to note in the project's
+       `CLAUDE.md` that a subject is either a named subject (a person or
+       pet, such as Julio or Suerte) or a general one (such as Human or
+       Black Cat).
+     - Changed: new [Grouped events](event-groups.md): the toggle
+       (`events-grouped`) and groups in order named subjects, general
+       subjects (recognition's person and animal tags), tags, then "No
+       subject or tag", each under a header; an event shows in each of
+       its groups. The map now follows the events list (the search and
+       toggles narrow it too): grouped, one dot and name per group at its
+       latest located event; ungrouped, the latest `mapEvents` located
+       events, fading. [Monitoring](monitoring.md) and
+       [Subjects](subjects.md) say so; `CLAUDE.md` defines "subject".

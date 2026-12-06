@@ -11,6 +11,7 @@ import 'clips.dart';
 import 'config.dart';
 import 'dot.dart';
 import 'device_events.dart';
+import 'event_groups.dart';
 import 'events.dart';
 import 'l10n/l10n.dart';
 import 'location/map_parts.dart';
@@ -156,12 +157,17 @@ class _SubjectsBuilderState extends State<_SubjectsBuilder> {
   );
 }
 
-/// A map of every subject at once (on the Monitoring tab): one dot per
-/// subject, in its color, at its latest event that has a location
-/// ([latestLocated]), with the subject's name beside it. The map is fitted
-/// to show them all. Tapping a dot opens its event; tapping a name opens
-/// the subject. Only [profileId]'s events count; searches don't change the
-/// map.
+/// The Monitoring tab's map of the events the list shows (the same
+/// [EventFilters.viewOf], search and toggles included). In grouped mode
+/// ([EventFilters.grouped], the default) one dot per group
+/// ([EventFilters.groupsOf]): each named subject, each general subject (a
+/// human, a cat) and each tag at its latest event with a location, in its
+/// color, with its name beside it; tapping a named subject's name opens
+/// the subject, any other filters the events by it.
+/// Ungrouped, the latest [SubjectsConfig.mapEvents] events with a
+/// location, the newest solid and older ones fading. Tapping a dot opens
+/// its event. The map is fitted to show every dot. Only [profileId]'s
+/// events count. Without [filters], every event of the profile, grouped.
 class SubjectsMap extends StatelessWidget {
   const SubjectsMap({
     super.key,
@@ -170,6 +176,8 @@ class SubjectsMap extends StatelessWidget {
     this.tiles,
     this.onOpenEvent,
     this.profileId,
+    this.deviceId,
+    this.filters,
   });
 
   final EventLog log;
@@ -179,6 +187,13 @@ class SubjectsMap extends StatelessWidget {
   /// count, as in the timeline ([EventTimeline.ofProfile]).
   final String? profileId;
 
+  /// This device's ID: events without one (not saved yet) are its.
+  final String? deviceId;
+
+  /// What the events list shows, and whether it's grouped: the map shows
+  /// the same.
+  final EventFilters? filters;
+
   /// Opens an event (a dot tapped on the map).
   final ValueChanged<AppEvent>? onOpenEvent;
 
@@ -186,51 +201,121 @@ class SubjectsMap extends StatelessWidget {
   final Widget? tiles;
 
   @override
-  Widget build(BuildContext context) => _SubjectsBuilder(
-    log: log,
-    events: () => log.eventsOf(profileId),
-    builder: (context, subjects) {
-      final dots = <_MapPoint>[];
-      final labels = <_MapLabel>[];
-      for (final subject in subjects) {
-        final latest = latestLocated(subject);
-        if (latest == null) continue;
-        dots.add((
-          sighting: latest,
-          color: subject.color,
-          opacity: 1,
-          key: 'subjects-dot-${subject.id}-${latest.event.id}',
-        ));
-        labels.add((
-          sighting: latest,
-          subject: subject,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ShowDeviceEvents.capture(
+  Widget build(BuildContext context) {
+    final filters = this.filters;
+    return ListenableBuilder(
+      listenable: Listenable.merge([log, log.annotations, config, ?filters]),
+      builder: (context, _) {
+        final shown = filters == null
+            ? log.eventsOf(profileId)
+            : filters
+                  .viewOf(
+                    log,
+                    deviceId: deviceId,
+                    profileId: profileId,
+                    l: context.l10n,
+                  )
+                  .shown;
+        final (dots, labels) = (filters?.grouped.value ?? true)
+            ? _ofGroups(
                 context,
-                SubjectScreen(
-                  subjectId: subject.id,
-                  log: log,
-                  profileId: profileId,
-                  config: config,
-                  tiles: tiles,
-                  onOpenEvent: onOpenEvent,
-                ),
-              ),
+                filters?.groupsOf(shown, log.annotationsVersion) ??
+                    groupEvents(shown),
+              )
+            : (_latest(context, shown), const <_MapLabel>[]);
+        return _SightingsMap(
+          key: const Key('subjects-map'),
+          overview: true,
+          dots: dots,
+          labels: labels,
+          tiles: tiles,
+          onOpen: onOpenEvent,
+        );
+      },
+    );
+  }
+
+  /// A dot and a name for each of [groups] that has a located event.
+  (List<_MapPoint>, List<_MapLabel>) _ofGroups(
+    BuildContext context,
+    List<EventGroup> groups,
+  ) {
+    final l = context.l10n;
+    final dots = <_MapPoint>[];
+    final labels = <_MapLabel>[];
+    for (final group in groups) {
+      final color = group.color;
+      final at = group.latestLocated;
+      if (color == null || at == null) continue;
+      final subject = group.kind == EventGroupKind.subject;
+      final prefix = switch (group.kind) {
+        EventGroupKind.subject => 'subjects',
+        EventGroupKind.generalSubject => 'general',
+        _ => 'tags',
+      };
+      dots.add((
+        event: at,
+        color: color,
+        opacity: 1,
+        key: '$prefix-dot-${group.id}-${at.id}',
+      ));
+      labels.add((
+        event: at,
+        name: group.name,
+        color: color,
+        key: '$prefix-label-${group.id}',
+        semantics: subject
+            ? l.subjectsOpen(group.name)
+            : l.subjectsFilterTag(group.name),
+        onTap: subject
+            ? () => _openSubject(context, group.id)
+            : () => filters?.search.value = group.name,
+      ));
+    }
+    return (dots, labels);
+  }
+
+  /// The latest [SubjectsConfig.mapEvents] of [events] (newest first) with
+  /// a location, fading with age; each in its first subject's color, or the
+  /// theme's.
+  List<_MapPoint> _latest(BuildContext context, List<AppEvent> events) {
+    final located = [
+      for (final e in events)
+        if (e.location != null) e,
+    ].take(config.subjects.mapEvents).toList();
+    final plain = Theme.of(context).colorScheme.primary;
+    return [
+      for (var i = 0; i < located.length; i++)
+        (
+          event: located[i],
+          color: switch (located[i]) {
+            ClipRequested(:final annotations)
+                when annotations.tags.isNotEmpty =>
+              Subject.colorOf(Subject.idOf(annotations.tags.first.name)),
+            _ => plain,
+          },
+          opacity: SubjectScreen.opacityOf(i, located.length),
+          key: 'events-dot-${located[i].id}',
+        ),
+    ];
+  }
+
+  void _openSubject(BuildContext context, String subjectId) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ShowDeviceEvents.capture(
+            context,
+            SubjectScreen(
+              subjectId: subjectId,
+              log: log,
+              profileId: profileId,
+              config: config,
+              tiles: tiles,
+              onOpenEvent: onOpenEvent,
             ),
           ),
-        ));
-      }
-      return _SightingsMap(
-        key: const Key('subjects-map'),
-        overview: true,
-        dots: dots,
-        labels: labels,
-        tiles: tiles,
-        onOpen: onOpenEvent,
+        ),
       );
-    },
-  );
 }
 
 /// [subject]'s latest event that has a location, however old; null if
@@ -385,17 +470,20 @@ class EventSubjects extends StatelessWidget {
 /// A subject's label on a clip's card is round (a tag's is square).
 const _subjectRadius = BorderRadius.all(Radius.circular(999));
 
-/// A subject's name on a map, beside its newest dot.
-typedef _MapLabel = ({Sighting sighting, Subject subject, VoidCallback onTap});
-
-/// A dot on a map: where the device was for one of a subject's events, in
-/// the subject's color, faded by age.
-typedef _MapPoint = ({
-  Sighting sighting,
+/// A name on a map, beside its dot: a subject's or a tag's ([name], in
+/// [color]); [key] is the marker's, [semantics] what it says it does.
+typedef _MapLabel = ({
+  AppEvent event,
+  String name,
   Color color,
-  double opacity,
   String key,
+  String semantics,
+  VoidCallback onTap,
 });
+
+/// A dot on a map: where the device was for one event, in a subject's or
+/// tag's color, faded by age.
+typedef _MapPoint = ({AppEvent event, Color color, double opacity, String key});
 
 /// The dots for [subject]'s latest [limit] events that have a location,
 /// the newest solid and older ones fading ([SubjectScreen.opacityOf]).
@@ -411,7 +499,7 @@ List<_MapPoint> _dotsOf(
   return [
     for (var i = 0; i < located.length; i++)
       (
-        sighting: located[i],
+        event: located[i].event,
         color: subject.color,
         opacity: SubjectScreen.opacityOf(i, located.length),
         key: key(located[i]),
@@ -676,8 +764,8 @@ class _SightingsMap extends StatefulWidget {
   /// The closest a fit goes: street level, for a lone dot.
   static const double maxFitZoom = 17;
 
-  static LatLng _at(Sighting s) =>
-      LatLng(s.event.location!.latitude, s.event.location!.longitude);
+  static LatLng _at(AppEvent e) =>
+      LatLng(e.location!.latitude, e.location!.longitude);
 
   @override
   State<_SightingsMap> createState() => _SightingsMapState();
@@ -772,8 +860,7 @@ class _SightingsMapState extends State<_SightingsMap> {
   static _MapPoint? _newest(List<_MapPoint> dots) {
     _MapPoint? newest;
     for (final d in dots) {
-      if (newest == null ||
-          d.sighting.event.time.isAfter(newest.sighting.event.time)) {
+      if (newest == null || d.event.time.isAfter(newest.event.time)) {
         newest = d;
       }
     }
@@ -786,11 +873,11 @@ class _SightingsMapState extends State<_SightingsMap> {
   static CameraFit? _fit(List<_MapPoint> dots, {bool overview = false}) {
     final newest = _newest(dots);
     if (newest == null) return null;
-    final points = [for (final d in dots) _SightingsMap._at(d.sighting)];
+    final points = [for (final d in dots) _SightingsMap._at(d.event)];
     return CameraFit.coordinates(
       coordinates: overview
           ? points
-          : framedAround(_SightingsMap._at(newest.sighting), points),
+          : framedAround(_SightingsMap._at(newest.event), points),
       padding: const EdgeInsets.all(48),
       maxZoom: _SightingsMap.maxFitZoom,
     );
@@ -799,7 +886,7 @@ class _SightingsMapState extends State<_SightingsMap> {
   @override
   Widget build(BuildContext context) {
     final dots = widget.dots;
-    final points = [for (final d in dots) _SightingsMap._at(d.sighting)];
+    final points = [for (final d in dots) _SightingsMap._at(d.event)];
     // Faintest first, so newer dots are drawn on top.
     final order = [for (var i = 0; i < dots.length; i++) i]
       ..sort((a, b) => dots[a].opacity.compareTo(dots[b].opacity));
@@ -835,7 +922,7 @@ class _SightingsMapState extends State<_SightingsMap> {
                     width: 18,
                     height: 18,
                     child: _MapDot(
-                      sighting: dots[i].sighting,
+                      event: dots[i].event,
                       color: dots[i].color,
                       opacity: dots[i].opacity,
                       onTap: widget.onOpen,
@@ -844,12 +931,17 @@ class _SightingsMapState extends State<_SightingsMap> {
                 // To the right of the point, clear of the dot.
                 for (final l in widget.labels)
                   Marker(
-                    key: Key('subjects-label-${l.subject.id}'),
-                    point: _SightingsMap._at(l.sighting),
+                    key: Key(l.key),
+                    point: _SightingsMap._at(l.event),
                     width: _SightingsMap.labelWidth,
                     height: 24,
                     alignment: Alignment.centerRight,
-                    child: _MapName(subject: l.subject, onTap: l.onTap),
+                    child: _MapName(
+                      name: l.name,
+                      color: l.color,
+                      semantics: l.semantics,
+                      onTap: l.onTap,
+                    ),
                   ),
               ],
             ),
@@ -875,24 +967,27 @@ class _SightingsMapState extends State<_SightingsMap> {
   }
 }
 
-/// A dot on a subject's map: tapping it opens its event.
+/// A dot on a map: tapping it opens its event.
 class _MapDot extends StatelessWidget {
   const _MapDot({
-    required this.sighting,
+    required this.event,
     required this.color,
     required this.opacity,
     this.onTap,
   });
 
-  final Sighting sighting;
+  final AppEvent event;
   final Color color;
   final double opacity;
   final ValueChanged<AppEvent>? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final event = sighting.event;
-    final label = '${formatSeen(event.time)} · ${event.clip.cameraLabel}';
+    final event = this.event;
+    final where = event is ClipRequested
+        ? event.clip.cameraLabel
+        : event.displayTitle(context.l10n);
+    final label = '${formatSeen(event.time)} · $where';
     final open = onTap;
     return Tooltip(
       message: label,
@@ -917,12 +1012,19 @@ class _MapDot extends StatelessWidget {
   }
 }
 
-/// A subject's name on a map, in a pill edged in its color. Tapping it
-/// opens the subject.
+/// A subject's or tag's name on a map, in a pill edged in its color.
+/// Tapping it opens the subject, or filters the events by the tag.
 class _MapName extends StatelessWidget {
-  const _MapName({required this.subject, required this.onTap});
+  const _MapName({
+    required this.name,
+    required this.color,
+    required this.semantics,
+    required this.onTap,
+  });
 
-  final Subject subject;
+  final String name;
+  final Color color;
+  final String semantics;
   final VoidCallback onTap;
 
   @override
@@ -934,7 +1036,7 @@ class _MapName extends StatelessWidget {
         padding: const EdgeInsets.only(left: 12),
         child: Semantics(
           button: true,
-          label: context.l10n.subjectsOpen(subject.name),
+          label: semantics,
           excludeSemantics: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
@@ -945,10 +1047,10 @@ class _MapName extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: Gruvbox.bg0.withValues(alpha: 0.85),
                   borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: subject.color, width: 1.5),
+                  border: Border.all(color: color, width: 1.5),
                 ),
                 child: Text(
-                  subject.name,
+                  name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelMedium?.copyWith(

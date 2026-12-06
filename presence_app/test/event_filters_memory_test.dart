@@ -16,12 +16,15 @@ void main() {
     expect(filters.showSystemEvents.value, isFalse);
     expect(filters.showEventsWithNoOne.value, isFalse);
     expect(filters.search.value, '');
+    expect(filters.grouped.value, isTrue, reason: 'grouped by default');
 
     filters.search.value = 'garden';
     filters.showEventsWithNoOne.value = true;
+    filters.grouped.value = false;
     expect(jsonDecode(memory.values[EventFilters.memoryKey]!), {
       'system': false,
       'noOne': true,
+      'grouped': false,
       'search': 'garden',
     });
   });
@@ -31,6 +34,7 @@ void main() {
       ..values[EventFilters.memoryKey] = jsonEncode({
         'system': true,
         'noOne': true,
+        'grouped': false,
         'search': 'brave_fox',
       });
     final filters = EventFilters.remembered(
@@ -42,6 +46,7 @@ void main() {
     expect(filters.showSystemEvents.value, isTrue);
     expect(filters.showEventsWithNoOne.value, isTrue);
     expect(filters.search.value, 'brave_fox');
+    expect(filters.grouped.value, isFalse);
   });
 
   test('a value that does not read: the defaults', () {

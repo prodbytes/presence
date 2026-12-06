@@ -82,6 +82,7 @@ void main() {
             config: ConfigController(),
             tiles: const SizedBox(),
             deviceId: 'this_device',
+            filters: ungrouped(),
           ),
         ),
       ),
@@ -320,4 +321,12 @@ void main() {
       const Duration(milliseconds: 2500),
     );
   });
+}
+
+/// Filters showing the events ungrouped: these tests are about the cards,
+/// once each, newest first.
+EventFilters ungrouped() {
+  final filters = EventFilters(grouped: false);
+  addTearDown(filters.dispose);
+  return filters;
 }

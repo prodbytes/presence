@@ -53,3 +53,18 @@ cycle, in this order, stopping to report if any step fails:
    `devbox run android-release`): it builds, installs over the app and
    starts it, then checks it runs. The unattended phone runs release,
    which takes half the memory of a debug build.
+
+## What "subject" means
+
+When the user says **subject**, they mean the subject of an event, which
+is either:
+
+- a **named subject**: a person or pet someone named, such as Julio or
+  Suerte (in the code, the names tagged on a clip: `Subject`,
+  `annotations.tags`); or
+- a **general subject**: what the event shows in general, such as Human
+  or Black Cat (in the code, recognition's person and animal object tags:
+  `ObjectTag`s whose label `isPersonOrAnimal`).
+
+Other things recognition sees (a bottle, a car) are **tags**, not
+subjects.

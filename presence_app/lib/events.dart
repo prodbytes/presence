@@ -14,6 +14,7 @@ import 'copies_badge.dart';
 import 'event_details.dart';
 import 'event_filters.dart';
 import 'event_flags.dart';
+import 'event_groups.dart';
 import 'event_transfer.dart';
 import 'identity/device_os.dart';
 import 'l10n/l10n.dart';
@@ -755,8 +756,26 @@ class _EventTimelineState extends State<EventTimeline> {
     _l = context.l10n;
   }
 
-  /// Each shown card's key, to find it once it's built.
+  /// Each shown card's key, by its row's ([_TimelineRow.key]: an event
+  /// shows once per group it's in), to find it once it's built.
   final _cards = <String, GlobalKey>{};
+
+  /// The list's rows for [events] ([EventView.shown]): one card each,
+  /// newest first; in grouped mode ([EventFilters.grouped]) each group's
+  /// header and then its events' cards ([EventFilters.groupsOf]).
+  List<_TimelineRow> _rowsOf(List<AppEvent> events) {
+    if (!_filters.grouped.value) {
+      return [for (final e in events) (header: null, event: e, key: e.id)];
+    }
+    final groups = _filters.groupsOf(events, widget.log.annotationsVersion);
+    return [
+      for (final g in groups) ...[
+        (header: g, event: null, key: 'group:${g.key}'),
+        for (final e in g.events)
+          (header: null, event: e, key: '${g.key}/${e.id}'),
+      ],
+    ];
+  }
 
   /// The newest event shown, to tell a new event from other changes.
   String? _newest;
@@ -818,10 +837,13 @@ class _EventTimelineState extends State<EventTimeline> {
   /// More events started or stopped loading: the spinner below the cards.
   void _onLoading() => setState(() {});
 
-  /// A clip's tags changed: the search matches again ([EventLog.annotations]).
-  /// The cards follow their own tags; without a search, nothing else does.
+  /// A clip's tags changed: the search matches again ([EventLog.annotations]),
+  /// and the groups are made again. The cards follow their own tags;
+  /// ungrouped and without a search, nothing else does.
   void _onAnnotations() {
-    if (_filters.search.value.trim().isNotEmpty) setState(() {});
+    if (_filters.grouped.value || _filters.search.value.trim().isNotEmpty) {
+      setState(() {});
+    }
   }
 
   /// Handles an event asked for with [EventFilters.focus], once. Asked for
@@ -870,13 +892,15 @@ class _EventTimelineState extends State<EventTimeline> {
     _reveal(id);
   }
 
-  /// Scrolls [id]'s card into view. Cards far down the list aren't built,
-  /// so it first jumps to where the card should be, guessing from the
-  /// average card height, until the card is built.
+  /// Scrolls [id]'s card into view (its first, in grouped mode). Cards far
+  /// down the list aren't built, so it first jumps to where the card should
+  /// be, guessing from the average row height, until the card is built.
   void _reveal(String id, [int tries = 0]) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final card = _cards[id]?.currentContext;
+      final rows = _rowsOf(_view.shown);
+      final index = rows.indexWhere((r) => r.event?.id == id);
+      final card = index < 0 ? null : _cards[rows[index].key]?.currentContext;
       if (card != null) {
         Scrollable.ensureVisible(
           card,
@@ -886,12 +910,10 @@ class _EventTimelineState extends State<EventTimeline> {
         );
         return;
       }
-      final events = _view.shown;
-      final index = events.indexWhere((e) => e.id == id);
       if (index < 0 || tries >= 8) return;
       if (!_scroll.hasClients) return _reveal(id, tries + 1);
       final p = _scroll.position;
-      final perCard = (p.maxScrollExtent + p.viewportDimension) / events.length;
+      final perCard = (p.maxScrollExtent + p.viewportDimension) / rows.length;
       _scroll.jumpTo((index * perCard).clamp(0, p.maxScrollExtent));
       _reveal(id, tries + 1);
     });
@@ -929,9 +951,10 @@ class _EventTimelineState extends State<EventTimeline> {
   Widget build(BuildContext context) {
     final view = _view;
     final events = view.shown;
+    final rows = _rowsOf(events);
     // Keys only for the cards that can show.
-    final shownIds = {for (final e in events) e.id};
-    _cards.removeWhere((id, _) => !shownIds.contains(id));
+    final shownKeys = {for (final r in rows) r.key};
+    _cards.removeWhere((key, _) => !shownKeys.contains(key));
     final loading = widget.log.loading.value;
     if (events.isEmpty && loading) {
       return const Center(
@@ -959,10 +982,18 @@ class _EventTimelineState extends State<EventTimeline> {
         controller: _scroll,
         padding: widget.padding,
         // Below the cards, a spinner while more are loading.
-        itemCount: events.length + (loading ? 1 : 0),
-        separatorBuilder: (context, i) => const SizedBox(height: 12),
+        itemCount: rows.length + (loading ? 1 : 0),
+        // A header sits close to its first card, further from the group
+        // before it.
+        separatorBuilder: (context, i) => SizedBox(
+          height: rows[i].header != null
+              ? 8
+              : i + 1 < rows.length && rows[i + 1].header != null
+              ? 24
+              : 12,
+        ),
         itemBuilder: (context, i) {
-          if (i == events.length) {
+          if (i == rows.length) {
             return const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Center(
@@ -976,10 +1007,17 @@ class _EventTimelineState extends State<EventTimeline> {
               ),
             );
           }
-          final event = events[i];
+          final row = rows[i];
+          if (row.header case final group?) {
+            return EventGroupHeader(
+              key: Key('event-group-${group.key}'),
+              group: group,
+            );
+          }
+          final event = row.event!;
           final device = EventTimeline.deviceOf(event, widget.deviceId);
           final card = KeyedSubtree(
-            key: _cards.putIfAbsent(event.id, GlobalKey.new),
+            key: _cards.putIfAbsent(row.key, GlobalKey.new),
             // One card per event, as in a feed: a header with the device
             // it was taken on (tapping it searches for it: only that
             // device's events show) and its indicators (recognition, the
@@ -1587,6 +1625,93 @@ class ShowEventsWithNoOne extends StatelessWidget {
     },
   );
 }
+
+/// Turns grouped mode on and off ([EventFilters.grouped]): an icon with no
+/// label in the events' top row, after the other toggles; on by default.
+class GroupEvents extends StatelessWidget {
+  const GroupEvents({super.key, required this.value});
+
+  final ValueNotifier<bool> value;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: value,
+    builder: (context, on, _) {
+      final scheme = Theme.of(context).colorScheme;
+      return IconButton(
+        key: const Key('events-grouped'),
+        isSelected: on,
+        tooltip: on ? context.l10n.eventsUngroup : context.l10n.eventsGroup,
+        visualDensity: VisualDensity.compact,
+        iconSize: 18,
+        color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+        selectedIcon: Icon(Icons.workspaces, color: scheme.primary),
+        icon: const Icon(Icons.workspaces_outlined),
+        onPressed: () => value.value = !on,
+      );
+    },
+  );
+}
+
+/// A group's header in the grouped events list ([EventFilters.grouped]):
+/// its square in its color (its dot on the map), an icon telling a named
+/// subject, a general subject (what recognition saw: a human, a cat) and
+/// a tag apart, its name and how many events it has; "No subject or tag"
+/// for the rest.
+class EventGroupHeader extends StatelessWidget {
+  const EventGroupHeader({super.key, required this.group});
+
+  final EventGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final color = group.color;
+    return Semantics(
+      header: true,
+      child: Row(
+        children: [
+          if (color != null) ...[
+            Container(width: 12, height: 12, color: color),
+            const SizedBox(width: 6),
+          ],
+          Icon(
+            switch (group.kind) {
+              EventGroupKind.subject => Icons.person_outline,
+              EventGroupKind.generalSubject => Icons.visibility_outlined,
+              EventGroupKind.tag => Icons.label_outline,
+              EventGroupKind.other => Icons.more_horiz,
+            },
+            size: 16,
+            color: muted,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              group.kind == EventGroupKind.other
+                  ? l.eventsGroupOther
+                  : group.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            l.eventsGroupCount(group.events.length),
+            style: theme.textTheme.labelSmall?.copyWith(color: muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One row of the events list: a group's header (grouped mode) or an
+/// event's card, under its group if any; [key] is unique in the list.
+typedef _TimelineRow = ({EventGroup? header, AppEvent? event, String key});
 
 /// An event in the feed (the Monitoring timeline): one rounded card, a
 /// header row on top ([header]: the device and the copies) and the event's

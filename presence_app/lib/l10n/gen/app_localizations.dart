@@ -2512,6 +2512,24 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{No events deleted} =1{1 event deleted on every device} other{{count} events deleted on every device}}'**
   String eventsDeletedEverywhere(int count);
 
+  /// No description provided for @eventsGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group events by subject and tag'**
+  String get eventsGroup;
+
+  /// No description provided for @eventsGroupCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 event} other{{count} events}}'**
+  String eventsGroupCount(int count);
+
+  /// No description provided for @eventsGroupOther.
+  ///
+  /// In en, this message translates to:
+  /// **'No subject or tag'**
+  String get eventsGroupOther;
+
   /// No description provided for @eventsHideNoOne.
   ///
   /// In en, this message translates to:
@@ -2583,6 +2601,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show system events'**
   String get eventsShowSystem;
+
+  /// No description provided for @eventsUngroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Show events ungrouped, newest first'**
+  String get eventsUngroup;
 
   /// No description provided for @eventsUpload.
   ///
@@ -4491,6 +4515,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 event} other{{count} events}}'**
   String subjectsEvents(int count);
+
+  /// No description provided for @subjectsFilterTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the events tagged {tag}'**
+  String subjectsFilterTag(String tag);
 
   /// No description provided for @subjectsLatestEvents.
   ///

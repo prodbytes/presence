@@ -1505,6 +1505,23 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get eventsGroup => 'Group events by subject and tag';
+
+  @override
+  String eventsGroupCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count events',
+      one: '1 event',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get eventsGroupOther => 'No subject or tag';
+
+  @override
   String get eventsHideNoOne => 'Hide events with no one in them';
 
   @override
@@ -1542,6 +1559,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventsShowSystem => 'Show system events';
+
+  @override
+  String get eventsUngroup => 'Show events ungrouped, newest first';
 
   @override
   String get eventsUpload => 'Upload an event';
@@ -2776,6 +2796,11 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '1 event',
     );
     return '$_temp0';
+  }
+
+  @override
+  String subjectsFilterTag(String tag) {
+    return 'Show the events tagged $tag';
   }
 
   @override

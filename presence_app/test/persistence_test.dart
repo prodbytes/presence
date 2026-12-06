@@ -109,8 +109,9 @@ void main() {
 
   Future<void> pressClip(WidgetTester tester) => clipAndShowEvents(tester);
 
+  // Grouped, a clip's card shows once per subject and tag on it.
   ClipRequested clipEvent(WidgetTester tester) =>
-      tester.widget<ClipEventCard>(find.byType(ClipEventCard)).event;
+      tester.widget<ClipEventCard>(find.byType(ClipEventCard).first).event;
 
   // Fresh for each test: saving one lets go of its live URL.
   late ClipMedia past;
@@ -1011,6 +1012,7 @@ void main() {
     await settleStorage(tester);
     await tester.pumpAndSettle();
     await showEvents(tester);
+    await ungroupEvents(tester);
     expect(
       inEvents(find.byKey(const Key('event-subject-rex'))),
       findsOneWidget,
@@ -1158,6 +1160,7 @@ void main() {
       expect((record['frames'] as Map).keys, [frameId]);
 
       // The frame reopens for more tags; removing the last tag drops it.
+      await ungroupEvents(tester);
       await tester.tap(inEvents(find.byKey(const Key('clip-play'))));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(Key('frame-$frameId')));

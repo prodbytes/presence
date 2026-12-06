@@ -1522,6 +1522,23 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get eventsGroup => 'Agrupar eventos por sujeito e etiqueta';
+
+  @override
+  String eventsGroupCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count eventos',
+      one: '1 evento',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get eventsGroupOther => 'Sem sujeito nem etiqueta';
+
+  @override
   String get eventsHideNoOne => 'Ocultar eventos sem ninguém';
 
   @override
@@ -1560,6 +1577,10 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get eventsShowSystem => 'Mostrar eventos do sistema';
+
+  @override
+  String get eventsUngroup =>
+      'Mostrar eventos sem agrupar, os mais recentes primeiro';
 
   @override
   String get eventsUpload => 'Enviar um evento';
@@ -2802,6 +2823,11 @@ class AppLocalizationsPt extends AppLocalizations {
       one: '$count evento',
     );
     return '$_temp0';
+  }
+
+  @override
+  String subjectsFilterTag(String tag) {
+    return 'Mostrar os eventos com a etiqueta $tag';
   }
 
   @override
