@@ -8,17 +8,17 @@
 - Costs come from Cost Explorer: what AWS charged for usage (record type
   Usage, so credits don't hide it, nor do refunds or tax count) over the
   last --days full days, scaled to an average month, by service and by the
-  `tenancy` cost-allocation tag every Presence stack carries (GA, RC, or
-  shared for what serves both; scripts/deploy.sh). Costs tagged
+  `tenancy` cost-allocation tag every Presence stack carries (GA, the only
+  stage, or shared; scripts/deploy.sh). Costs tagged
   project=presence are Presence's, by stage; other projects' (their own
   project tag, some with the same tenancy values) are never read. Untagged ones (usage no resource carries, such as
-  live sync's messages or data transfer) count for both stages when their
+  live sync's messages or data transfer) count as shared when their
   service is one Presence uses, and are left out otherwise: the account
   holds other projects, and Route 53's zone is shared with them.
 - Each service is per device (it grows with devices: storage, functions,
   API calls, live sync) or fixed (the site, secrets, logs, keys). A
-  stage's cost per device is its per-device costs, with its share of both
-  stages' (by its devices), over its devices. Usage inside the AWS free
+  stage's cost per device is its per-device costs, with its share of the
+  shared ones (by its devices), over its devices. Usage inside the AWS free
   tier is charged $0, so it's left out.
 
 Needs AWS credentials that may scan the tables and read Cost Explorer
@@ -35,10 +35,11 @@ import subprocess
 import sys
 
 # The stages: their auth API stacks and their `tenancy` tag.
-STAGES = {"prod": "presence-auth-api", "rc": "presence-rc-auth-api"}
-TENANCY = {"prod": "GA", "rc": "RC"}
+STAGES = {"prod": "presence-auth-api"}
+TENANCY = {"prod": "GA"}
 
-# Both stages' costs: tagged shared, or untagged.
+# Costs no one stage's: tagged shared (or another tenancy value), or
+# untagged.
 BOTH = "both"
 
 # Services whose cost grows with devices; any other Presence cost is fixed.
@@ -52,7 +53,7 @@ PER_DEVICE_SERVICES = {
     "Amazon Cognito",
 }
 
-# Services whose untagged costs are Presence's (both stages): what Presence
+# Services whose untagged costs are Presence's (shared): what Presence
 # uses that no resource tag carries, and no other project in the account
 # uses much. Route 53 isn't: its zone serves the domain and other projects.
 UNTAGGED_SERVICES = PER_DEVICE_SERVICES | {
@@ -184,7 +185,7 @@ def tagged_costs(start: datetime.date, end: datetime.date) -> dict[tuple[str, st
 
 
 def stage_of(tenancy: str, service: str) -> str | None:
-    """Whose cost it is: a stage's tenancy (GA, RC), [BOTH], or None when
+    """Whose cost it is: a stage's tenancy (GA), [BOTH], or None when
     it isn't Presence's."""
     if tenancy in TENANCY.values():
         return tenancy
@@ -203,7 +204,7 @@ def monthly_costs(
     """[costs] (by tenancy and service) over [days] scaled to a month: by
     service and stage, per stage (per device and fixed), what's left out,
     and the cost per device of each stage and of all. [devices] counts
-    each tenancy's (GA, RC) devices."""
+    each tenancy's (GA) devices."""
     scale = MONTH_DAYS / days
     columns = [*TENANCY.values(), BOTH]
     services: dict[str, dict[str, float]] = {}
@@ -267,7 +268,7 @@ def render(
     start, end = window
     last = end - datetime.timedelta(days=1)
     columns = [*TENANCY.values(), BOTH]
-    names = {BOTH: "Both stages"}
+    names = {BOTH: "Shared"}
 
     def tile(label: str, value: str, note: str = "") -> str:
         return (
@@ -313,9 +314,9 @@ def render(
         )
     stage_table = (
         "<h2>By stage</h2><p class=\"note\">Tagged costs by their stack's "
-        "<code>tenancy</code>; both stages: tagged shared, or untagged usage "
+        "<code>tenancy</code>; shared: tagged shared, or untagged usage "
         "(live sync's messages, data transfer, logs). A stage's cost per device "
-        "takes its share of both stages' per-device costs.</p>"
+        "takes its share of the shared per-device costs.</p>"
         "<table><thead><tr><th>Stage</th><th>Profiles</th><th>Devices</th>"
         "<th>Per device usage</th><th>Fixed</th><th>Total</th><th>Per device</th>"
         f"</tr></thead><tbody>{stage_rows}</tbody></table>"
@@ -352,7 +353,7 @@ def render(
         if cost["tagged"]
         else '<p class="warn">No cost carries the <code>tenancy</code> tag in this '
         "window yet (it's active since 2026-10-15; the backfill of earlier months "
-        "takes up to a day): every Presence cost is under both stages.</p>"
+        "takes up to a day): every Presence cost is shared.</p>"
     )
     return f"""<!doctype html>
 <html lang="en">

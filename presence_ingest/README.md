@@ -38,8 +38,7 @@ python -m pytest -q                                           # with IngestFunct
 Set `MODELS_DIR=<models>` and `PRESENCE_INGEST_PERSON=<photo of a person>`
 to also run the real detection test.
 
-`scripts/deploy.sh` deploys it as `<prefix>-ingest` (prod `presence`, RC
-`presence-rc`):
+`scripts/deploy.sh` deploys it as `presence-ingest`:
 
 1. the user-data stack first (the bucket);
 2. this stack;

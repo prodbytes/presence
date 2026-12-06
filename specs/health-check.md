@@ -1,7 +1,6 @@
 # Health check (`/health`)
 
-Each deployed site (https://presence.nu01.com and
-https://rc.presence.nu01.com) has a public **`GET /health`** endpoint,
+The deployed site (https://presence.nu01.com) has a public **`GET /health`** endpoint,
 which the central `nu01-monitor` (nu01 repo) polls and emails about when
 it fails.
 
@@ -9,7 +8,7 @@ it fails.
 
 - **`GET /health`** on the site's domain. CloudFront sends it, uncached,
   to its own module, [presence_health/](../presence_health): a SAM stack
-  per stage (**`presence-health`**, **`presence-rc-health`**) with its own
+  (**`presence-health`**) with its own
   HTTP API (the distribution's `health` origin, like the auth API's `api`
   origin: an `execute-api` host that answers only requests carrying the
   site's origin secret; see [Origin check](origin-check.md)), where
@@ -28,7 +27,7 @@ it fails.
     `ACTIVE`. The health stack imports their names from the auth API
     stack's exports (`<AuthStackName>-ProfilesTable`,
     `-ProfileSubjectsTable`, `-LinkCodesTable`; `AuthStackName` is
-    `presence-auth-api` or `presence-rc-auth-api`), and CloudFormation
+    `presence-auth-api`), and CloudFormation
     refuses to remove or change those exports while it imports them. So
     `scripts/deploy.sh` (step 3) deploys an **existing** health stack
     **before** the auth API, so it stops importing an export the auth API
@@ -58,8 +57,8 @@ it fails.
   stack's `Version` parameter (`PRESENCE_VERSION` on `HealthFunction`).
   The deploy updates the auth API and health stacks together (see the
   order above), right before the site, so it's the release the API runs too. It's there
-  failing or not, so `curl https://rc.presence.nu01.com/health` (or
-  prod's) shows which release is live. Left out when the stack has none
+  failing or not, so `curl https://presence.nu01.com/health` shows which
+  release is live. Left out when the stack has none
   (a manual deploy).
 - The response only names each check and says ok or fail. Why a check
   failed goes to the function's CloudWatch log ("health check failed:
@@ -85,8 +84,8 @@ it fails.
 
 - The site stacks no longer have their own monitoring: the central
   **`nu01-monitor`** stack (in the nu01 repo) checks every nu01 project's
-  endpoints, `https://presence.nu01.com/health` and
-  `https://rc.presence.nu01.com/health` among them, every 5 minutes, and
+  endpoints, `https://presence.nu01.com/health` among them, every 5
+  minutes, and
   emails **`julio+health@nu01.com`** when one fails. Its checks, schedule
   and recipients are configured there, not in this repo.
 - Until 2026-10, [presence_infra/site.yaml](../presence_infra/site.yaml)
@@ -94,15 +93,15 @@ it fails.
   CloudWatch alarm on it and an SNS email topic (`HealthNotificationEmails`,
   from `PRESENCE_HEALTH_EMAILS`); they were removed to cut cost (Route 53
   bills the HTTPS and string-match options per check). The next site
-  deploy of each stage deletes them.
+  deploy deletes them.
 - The deploy's smoke test also requires `/health` to answer
   `"status":"ok"` (see [Production deploy](deploy.md)).
-- **Deploy permissions:** both GitHub deploy roles
-  ([github-deploy.yaml](../presence_infra/github-deploy.yaml)) keep, for
-  now, the Route 53 health check, `presence-*` (RC: `presence-rc-*`) alarm
-  and SNS topic permissions and the `LanguageExtensions` transform, so
-  that deploy can delete the old resources (and re-create them if it rolls
-  back). They can be dropped once both stages have deployed.
+- **Deploy permissions:** the GitHub deploy role
+  ([github-deploy.yaml](../presence_infra/github-deploy.yaml)) keeps, for
+  now, the Route 53 health check, `presence-*` alarm and SNS topic
+  permissions and the `LanguageExtensions` transform, so that deploy can
+  delete the old resources (and re-create them if it rolls back). They
+  can be dropped once the site has deployed.
 
 ## Known limitations
 
@@ -121,5 +120,5 @@ it fails.
   deploy roles' permissions for them; drop those permissions only once
   such releases won't be redeployed.
 - Until those permissions are dropped, Route 53 health checks have no
-  names to scope IAM by, so the RC deploy role can change any health check
+  names to scope IAM by, so the deploy role can change any health check
   in the account.

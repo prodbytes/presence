@@ -10,9 +10,9 @@
 PRESENCE_KIOSK_APP=web
 
 # The web app the kiosk opens (https only). The Chromium policy in
-# /etc/chromium/policies/managed/presence.json lets presence.nu01.com and
-# rc.presence.nu01.com use the camera and microphone without asking; add
-# another origin there if you change this.
+# /etc/chromium/policies/managed/presence.json lets presence.nu01.com use
+# the camera and microphone without asking; add another origin there if you
+# change this.
 PRESENCE_URL=https://presence.nu01.com/app/
 
 # Run Chromium under libcamerify (package libcamera-v4l2), for a Raspberry

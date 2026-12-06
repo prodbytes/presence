@@ -6,7 +6,7 @@
 # into the app (readable in the web bundle), so secrets in .env, such as
 # the client secret, must never be listed here. These are all public
 # identifiers.
-_allowed=(GOOGLE_WEB_CLIENT_ID GOOGLE_IOS_CLIENT_ID AWS_REGION COGNITO_IDENTITY_POOL_ID USER_DATA_BUCKET FEEDBACK_TABLE IOT_ENDPOINT PRESENCE_STAGE AWS_ENDPOINT)
+_allowed=(GOOGLE_WEB_CLIENT_ID GOOGLE_IOS_CLIENT_ID AWS_REGION COGNITO_IDENTITY_POOL_ID USER_DATA_BUCKET FEEDBACK_TABLE IOT_ENDPOINT AWS_ENDPOINT)
 # PRESENCE_LOCAL_CLOUD=1 (scripts/flutter-web.sh's default): cloud sync with
 # the local stack's Floci instead of AWS: its bucket (made by
 # presence_floci/init/ready.d/03-local-cloud.sh), its MQTT broker and its S3
@@ -57,20 +57,17 @@ if [[ "$_value" == *.apps.googleusercontent.com ]]; then
     "${_value%.apps.googleusercontent.com}" > "$_ios"
 fi
 # rbacr, which the app asks for the user's own roles, maintenance mode and
-# vouchers, with the user's Google ID token: the same rbacr as the auth API
-# the build talks to. scripts/deploy.sh exports the stage's RBACR_URL and
-# RBACR_SYSTEM; scripts/make.sh, scripts/flutter-run.sh and
-# scripts/android-install.sh (whose builds call production's auth API) GA
-# rbacr; otherwise, a local web build
-# behind the local Floci API, rbacr's RC from .env (RBACR_RC_URL, else
-# https://rc.rbacr.nu01.com), as that API. Never .env's RBACR_URL: that one
-# is for deploys. Public URLs; the tokens are never passed.
+# vouchers, with the user's Google ID token: the environment's RBACR_URL and
+# RBACR_SYSTEM (scripts/deploy.sh exports them), else .env's, else GA rbacr,
+# https://rbacr.nu01.com, and system presence: the rbacr every build's API
+# (production's and the local Floci stack's) asks. Public URLs; the tokens
+# are never passed.
 for _name in RBACR_URL RBACR_SYSTEM; do
   _value="${!_name:-}"
   if [[ -z "$_value" && -f "$_env" ]]; then
-    _value="$(sed -n "s/^${_name/RBACR_/RBACR_RC_}=//p" "$_env" | tail -1)"
+    _value="$(sed -n "s/^${_name}=//p" "$_env" | tail -1)"
   fi
-  [[ "$_name" == RBACR_URL ]] && _value="${_value:-https://rc.rbacr.nu01.com}"
+  [[ "$_name" == RBACR_URL ]] && _value="${_value:-https://rbacr.nu01.com}"
   [[ "$_name" == RBACR_SYSTEM ]] && _value="${_value:-presence}"
   if [[ "$_name" == RBACR_URL && ! "$_value" =~ ^(https://[A-Za-z0-9.-]+(:[0-9]+)?|http://(localhost|127\.0\.0\.1)(:[0-9]+)?)/?$ ]]; then
     echo "error: $_name must be an https origin (or http://localhost), not '$_value'" >&2

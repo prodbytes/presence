@@ -270,7 +270,7 @@ their data.
   rbacr's, which the app asks directly.
 - [Payments API](payments-api.md): `presence_api_payments` (Lambda,
   DynamoDB, its own HTTP API under `/api/payments/*`): the plans' Stripe
-  Payment Links, the deploy's (GA and RC) until an admin saves others in
+  Payment Links, the deploy's until an admin saves others in
   the Admin tab's Payments (`PUT`, rbacr admins only); and store
   purchases: App Store signed transactions (Apple's certificate chain)
   and Google Play tokens (the Android Publisher API) verified, bound to
@@ -306,15 +306,15 @@ their data.
   install script (`presence_sh/`: certificate, bucket, CloudFront, DNS),
   deployed on `*GA` tags.
 - [Release builds](release.md): the GitHub Actions workflow that builds the
-  binaries and publishes a release for `*QA` / `*RC*` tags and manual runs.
+  binaries and publishes a release for `*QA` / `*GA` tags and manual runs.
 - [Store readiness](store-readiness.md): what the App Store and Google
   Play require that Presence meets, and what it doesn't yet (the
   stores' subscription setup, Sign in with Apple, release signing).
 - [App Store listing](app-store-listing.md): the App Store product page
   kept in `store/app-store/`, and the script that pushes it.
 - [Production deploy](deploy.md): `*GA` tags deploy to
-  https://presence.nu01.com, and `*RC*` tags (or manual runs) to
-  https://rc.presence.nu01.com (CloudFront, S3, API Gateway).
+  https://presence.nu01.com (CloudFront, S3, API Gateway), the only
+  stage.
 - [Health check](health-check.md): `GET /health`, its own module and
   stack (`presence_health`, `presence-health`), checks the auth API's
   settings, tables, the user-data bucket, identity pool, Google's keys and

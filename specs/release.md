@@ -4,10 +4,8 @@
 app binaries with `make` and publishes them as a GitHub release.
 
 - **Triggers:**
-  - A pushed tag matching `*QA` or `*RC*` (e.g. `1.2.0-QA`, `1.2.0-RC1`)
-    is released as a **prerelease** under that tag. `*RC*` tags are also
-    deployed to https://rc.presence.nu01.com (see
-    [Release candidates](deploy.md#release-candidates-rcpresencenu01com)).
+  - A pushed tag matching `*QA` (e.g. `1.2.0-QA`) is released as a
+    **prerelease** under that tag; it isn't deployed.
   - A pushed tag matching `*GA` (e.g. `1.0.202609261530-GA`) is also
     deployed to https://presence.nu01.com by the Deploy workflow (see
     [Production deploy](deploy.md)). It's released
@@ -33,7 +31,7 @@ app binaries with `make` and publishes them as a GitHub release.
   - Tag names must be letters, digits, `.`, `_` and `-`.
 - **Version:** the `prepare` job resolves one version for all the builds
   (see [Versioning](#versioning)). A tag that carries `X.Y.Z` (e.g.
-  `1.0.202609261530-RC`) keeps its Z, and fails if its X.Y doesn't match the
+  `1.0.202609261530-GA`) keeps its Z, and fails if its X.Y doesn't match the
   version files; any other run gets Z from the current time.
 - **Builds:** one job per target, all with Flutter 3.47.5 (cloned at its
   tag, and checked to be the pinned commit `6a19cca5…`, `FLUTTER_COMMIT`,
@@ -48,8 +46,8 @@ app binaries with `make` and publishes them as a GitHub release.
     Debian 12 / Raspberry Pi OS Bookworm (GLib 2.74) with
     `undefined symbol: g_once_init_enter_pointer`; a 22.04 one runs on
     Debian 12, Ubuntu 22.04 and anything newer.
-- **Release name:** `presence-<tag>`, e.g. `presence-1.0.0-RC2` for the
-  tag `1.0.0-RC2` (tags stay `X.Y.Z-KK`).
+- **Release name:** `presence-<tag>`, e.g. `presence-1.0.0-GA` for the
+  tag `1.0.0-GA` (tags stay `X.Y.Z-KK`).
 - **Release assets**, uploaded to a new release or replacing same-named
   assets on an existing one, with generated notes:
   - `presence-<tag>-web.zip`: the contents of `build/web/`.
@@ -142,8 +140,7 @@ folder, and removed at the end of the job, even after a failure.
   first `.aab` by hand; its upload key becomes the registered one. Then
   copy, from Setup → App signing, the **app signing key's** SHA-256 and
   SHA-1, which differ from the upload key's:
-  - `/.well-known/assetlinks.json` on presence.nu01.com and
-    rc.presence.nu01.com must list the app signing key's SHA-256, for
+  - `/.well-known/assetlinks.json` on presence.nu01.com must list the app signing key's SHA-256, for
     [App Links](add-device.md) to open in the Play-installed app (and the
     upload key's, for side-loaded builds). The site doesn't serve that
     file yet: nothing in `presence_index/site/` or `scripts/deploy.sh`
@@ -174,14 +171,14 @@ folder, and removed at the end of the job, even after a failure.
   `Runner.entitlements`, when it's added): the App ID must have those
   capabilities before the profile is made, or the archive fails; remake
   the profile, and update its secret, after adding one.
-- **Upload:** for a pushed `*RC*` or `*GA` tag (both checked to be on
-  `main`), when the App Store Connect API key is set, the job uploads the
+- **Upload:** for a pushed `*GA` tag (checked to be on `main`), when
+  the App Store Connect API key is set, the job uploads the
   `.ipa` with `xcrun altool --upload-app` (the key at
   `~/.appstoreconnect/private_keys/AuthKey_<id>.p8`, removed after). It
   then shows in TestFlight; review and release stay manual. Without the
-  key, the `.ipa` is only attached to the release. RC and GA tags pushed
-  together can get the same build number (the build time in seconds) for
-  the same version; App Store Connect then refuses the second upload as a
+  key, the `.ipa` is only attached to the release. A rerun of a tag's
+  build uploads the same build number (the build time in seconds) for
+  the same version again; App Store Connect then refuses it as a
   duplicate (`ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE` with that build
   number as `previousBundleVersion`), and the job takes that as done,
   since the same build is already there. Any other upload error fails it.
@@ -222,17 +219,12 @@ folder, and removed at the end of the job, even after a failure.
 What a tag can make CI do is checked in CI, not only by the scripts that
 push tags:
 
-- **On `main` only.** The Deploy and Deploy RC workflows, and the Release
-  workflow for `*GA` and `*RC*` tags, check out full history
+- **On `main` only.** The Deploy workflow, and the Release workflow for
+  `*GA` tags, check out full history
   (`fetch-depth: 0`) and refuse a tag whose commit isn't on `main` (`git
   merge-base --is-ancestor <commit> origin/main`), before any build or AWS
   access. `*QA` tags may be on any branch (always prereleases).
-- **Names.** Deploy takes only `X.Y.Z-GA`; Deploy RC only `X.Y.Z-RC` or
-  `X.Y.Z-RC<n>` (`^[0-9]+\.[0-9]+\.[0-9]+-RC[0-9]*$`), whether pushed or
-  given as its manual `tag` input, which must also be an existing tag
-  (checked out as `refs/tags/<tag>`, so a branch of that name can't stand
-  in). A manual Deploy RC run without a tag deploys `main`'s commit; from
-  another branch it's refused.
+- **Names.** Deploy takes only `X.Y.Z-GA`.
 - **Latest.** Only a pushed `*GA` tag on `main`, or a manual run as above
   from `main`, publishes a full release (`--latest`); everything else is a
   prerelease (`--latest=false`).
@@ -248,8 +240,8 @@ push tags:
 Set in Settings → Rules → Rulesets (they need a repository admin), so
 only the maintainers can make a tag that deploys:
 
-- **Release tags:** a tag ruleset targeting `*-GA`, `*-RC` and `*-RC*`
-  (and `*GA`, `*RC*`, which the workflows trigger on): restrict
+- **Release tags:** a tag ruleset targeting `*-GA` (and `*GA`, which the
+  workflows trigger on): restrict
   creations, updates and deletions, with bypass only for the maintainers
   (or a "release" team). Rulesets can't require a tag's own signature
   ("require signed commits" checks commits), hence the CI check above.
@@ -259,31 +251,26 @@ only the maintainers can make a tag that deploys:
 - Optionally, **Actions → General**: require approval for workflows from
   outside collaborators, and keep `GITHUB_TOKEN` read-only by default.
 
-**First release:** [1.0.0-RC1](https://github.com/prodbytes/presence/releases/tag/1.0.0-RC1),
-from the tag pushed on `main` after the workflow was merged. All four assets
+**First release:** the first tag pushed on `main` after the workflow was
+merged (a prerelease, before the GA tags). All four assets
 were checked: the web bundle has the web client ID and no secret; the APK is
 `com.nu01.presence` 1.0.0 with a valid signature; `Runner.app` is arm64
 with the iOS client ID and its URL scheme; the Linux bundle is x86-64.
 
 ## Tagging a release
 
-Two scripts tag the current commit with the current version (Z = now) and
-push the tag, which starts the workflow:
+[scripts/release-ga.sh](../scripts/release-ga.sh) tags the current commit
+with the current version (Z = now) as `X.Y.Z-GA` and pushes the tag, which
+starts the workflow (→ latest release `presence-X.Y.Z-GA`) and the Deploy
+workflow.
 
-- [scripts/release-rc.sh](../scripts/release-rc.sh) tags `X.Y.Z-RC`
-  → prerelease `presence-X.Y.Z-RC`.
-- [scripts/release-ga.sh](../scripts/release-ga.sh) tags `X.Y.Z-GA`
-  → latest release `presence-X.Y.Z-GA`.
-
-Both run [scripts/tag-release.sh](../scripts/tag-release.sh), which refuses
-when tracked files have uncommitted changes, when the commit isn't pushed,
-when it isn't on `main` (both kinds; CI refuses them too, see [Release
-trust](#release-trust)), or when the tag already exists (tags are unique
-per minute). It **signs** the tag (`git tag --sign`) and stops if signing
-fails.
-`DRY_RUN=1 bash scripts/release-rc.sh` checks and prints the tag without
-creating it. Each GA gets its own new Z, so it's a fresh build of the
-commit, not the RC's binaries.
+It runs [scripts/tag-release.sh](../scripts/tag-release.sh) (`GA` is the
+only kind it takes), which refuses when tracked files have uncommitted
+changes, when the commit isn't pushed, when it isn't on `main` (CI refuses
+it too, see [Release trust](#release-trust)), or when the tag already
+exists (tags are unique per minute). It **signs** the tag (`git tag
+--sign`) and stops if signing fails. `DRY_RUN=1 bash scripts/release-ga.sh`
+checks and prints the tag without creating it.
 
 ## Versioning
 

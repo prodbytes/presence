@@ -105,18 +105,14 @@ directly, with the user's Presence [session token](sessions.md), for their own r
 
 Where they come from:
 
-- **Deploys:** `scripts/deploy.sh` exports the stage's `RBACR_URL` and
-  `RBACR_SYSTEM`, the ones its auth API gets (both prod and RC Presence
-  use GA https://rbacr.nu01.com unless the `RBACR_URL` repository variable
-  says otherwise; prod must be GA; see [Production deploy](deploy.md)).
-- **Phone and device runs, and release builds:** `scripts/flutter-run.sh`,
-  `scripts/android-install.sh` and `scripts/make.sh` (the Release
-  workflow's apps and the Pi `.deb`), whose builds call production's auth API,
-  default `RBACR_URL` to GA https://rbacr.nu01.com.
-- **Otherwise** (the local web build, `scripts/flutter-web.sh`, behind the
-  local Floci API, which uses rbacr's RC), `.env`'s
-  `RBACR_RC_URL` and `RBACR_RC_SYSTEM` (default https://rc.rbacr.nu01.com
-  and `presence`); never `.env`'s `RBACR_URL`, which is for deploys.
+- **Deploys:** `scripts/deploy.sh` exports the `RBACR_URL` and
+  `RBACR_SYSTEM` its auth API gets (GA https://rbacr.nu01.com unless the
+  `RBACR_URL` repository variable says otherwise, and prod must be GA; see
+  [Production deploy](deploy.md)).
+- **Every other build** (phone and device runs, release builds from
+  `scripts/make.sh`, and the local web build behind the local Floci API,
+  whose auth API uses the same rbacr): `.env`'s `RBACR_URL` and
+  `RBACR_SYSTEM`, else GA https://rbacr.nu01.com and `presence`.
 - An environment variable wins over `.env` in every case. The token is
   never passed: it stays in the auth API.
 
@@ -133,10 +129,11 @@ Checks:
   or http to localhost, and falls back to GA rbacr when `RBACR_URL` is
   unset or unsafe, as `ApiConfig` defaults to production.
 - rbacr must allow the app's web origin (CORS, rbacr's H3): GA rbacr
-  allows https://presence.nu01.com and https://rc.presence.nu01.com; RC
-  rbacr https://rc.presence.nu01.com, https://local.presence.nu01.com:8443
-  and http://localhost:8080. It accepts Presence session tokens through
+  allows https://presence.nu01.com; a local web build
+  (https://local.presence.nu01.com:8443, http://localhost:8080) reaches it
+  only if GA rbacr's CORS lists those origins too (rbacr's setting). It
+  accepts Presence session tokens through
   its `RBACR_TRUSTED_ISSUERS` (the stage's issuer, audience `presence`,
   the user known by `email`; see [Sessions](sessions.md#the-authorizers)).
-  RC rbacr can't verify the local stack's session tokens, so locally the
+  rbacr can't verify the local stack's session tokens, so locally the
   roles check fails.

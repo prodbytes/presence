@@ -37,7 +37,7 @@ One CloudFront distribution serves the whole site, laid out like the local
     emails `julio+health@nu01.com` when it fails; the site stack no
     longer has a Route 53 health check, alarm or email topic. The
     certificate and distribution carry the tag `presence:stage` (`Stage`:
-    `prod` or `rc`), which the deploy roles are scoped by.
+    `prod`), which the deploy role is scoped by.
   - [presence_api_auth/template.yaml](../presence_api_auth/template.yaml)
     and [presence_health/template.yaml](../presence_health/template.yaml)
     (SAM), stacks `presence-auth-api` and `presence-health`: the
@@ -58,8 +58,8 @@ One CloudFront distribution serves the whole site, laid out like the local
   - Everything is in `us-east-1`, in the account recorded in the private
     repo (`setec-astronomy`, `presence.nu01/README.md`).
   - **Cost-allocation tags:** every stack is deployed with the stack tags
-    `project=presence` and `tenancy=GA` (`presence-rc-*`: `tenancy=RC`;
-    `presence-github-deploy`, which serves both: `tenancy=shared`), which
+    `project=presence` and `tenancy=GA` (`presence-github-deploy`:
+    `tenancy=shared`), which
     CloudFormation copies to each taggable resource, so Cost Explorer
     splits costs by project and tenancy. They're in addition to
     `presence:stage`. Both keys are **active cost-allocation tags** (Billing,
@@ -110,8 +110,7 @@ One CloudFront distribution serves the whole site, laid out like the local
   [Sessions](sessions.md#the-authorizers); and Sign in with Apple's
   `APPLE_CLIENT_IDS` and, when set, its key: `APPLE_TEAM_ID`,
   `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_KEY_PARAMETER`, also repository
-  variables in CI, where the RC's parameter is `APPLE_SIGNIN_KEY_PARAMETER_RC`,
-  since each stage's must be under its own `/<prefix>/`) and the
+  variables in CI; the parameter must be under `/presence/`) and the
   [health check](health-check.md) (`presence_health`, stack
   `<prefix>-health`, with `AuthStackName`, the release as `Version`, the
   same OIDC client, pool and bucket, rbacr's URL but not its token, and
@@ -156,80 +155,32 @@ One CloudFront distribution serves the whole site, laid out like the local
   `/app/version.json` at the start), the version live now, and how to put
   the previous one back: re-running the Deploy workflow for its tag
   (`gh run list --workflow deploy.yml --branch <X.Y.Z-GA>`, then `gh run
-  rerun`), or for the RC `gh workflow run deploy-rc.yml -f tag=<tag>`, or
-  by hand `git checkout <tag> && TAG=<tag> bash scripts/deploy.sh`. A
+  rerun`), or by hand `git checkout <tag> && TAG=<tag> bash scripts/deploy.sh`. A
   failed stack update rolls itself back; the content upload isn't undone,
   so the redeploy is what restores it.
 
-## Release candidates (rc.presence.nu01.com)
-
-Every pushed **`*RC*` tag** (`bash scripts/release-rc.sh`, `X.Y.Z-RC<n>`),
-or a manual run of the [Deploy RC workflow](../.github/workflows/deploy-rc.yml)
-with an optional `tag` input, deploys that version to
-**https://rc.presence.nu01.com**. It runs the same
-[scripts/deploy.sh](../scripts/deploy.sh) with `STAGE=rc`.
-
-- **Isolated from prod:** the RC has its own stacks, from the same
-  templates:
-  - `presence-rc-user-data` (its own bucket, CORS only for
-    `https://rc.presence.nu01.com`);
-  - `presence-rc-identity` (its own identity pool, `presence-rc`, trusting
-    the same Google web client, and its own IoT policy,
-    `presence-rc-live-sync`, on `presence/rc/…` topics);
-  - `presence-rc-web` (its own certificate, bucket, distribution and
-    `rc.presence.nu01.com` alias records).
-
-  RC data never reaches the prod bucket, and the RC role can't change the
-  prod stacks, buckets, functions, tables, roles, distribution, certificate
-  or identity pool (see [Stage separation](#stage-separation) for what it
-  still can).
-- **Its own icons:** after building, the RC deploy copies
-  `presence_app/web_rc/` (favicon and app icons with a huge "RC" on red;
-  see [App icon](app-icon.md)) over the web build, so its browser tabs
-  look different from production's, and titles the app **"🧪 Presence
-  RC"** (the build's `PRESENCE_STAGE=rc`, and the built `index.html` and
-  `manifest.json` rewritten).
-- **Per-stage templates:** `user-data.yaml` exports
-  `${AWS::StackName}-bucket(-arn)`, and `identity.yaml` imports its bucket
-  by `UserDataStackName` and names the pool `IdentityPoolName`. The defaults
-  keep prod's names, and a change set against the prod stacks showed no
-  changes.
-- **Its own GitHub role,** `presence-github-deploy-rc` (in
-  `github-deploy.yaml`, repository variable `AWS_DEPLOY_RC_ROLE_ARN`):
-  it trusts only `*RC*` tag runs and manual runs from `main`, and the
-  workflow also refuses anything but an RC tag (`X.Y.Z-RC` or
-  `X.Y.Z-RC<n>`) or `main` whose commit is on `main`. Its permissions are
-  the prod role's, generated from the same definition for the
-  `presence-rc` prefix and `rc` stage (see [GitHub access](#github-access)).
-- **Smoke test:** the same checks against `https://rc.presence.nu01.com/`.
-- Google sign-in on the RC needs `https://rc.presence.nu01.com` among the
-  web OAuth client's authorized JavaScript origins.
-
 ## GitHub access
 
-- The workflows have no AWS keys. They exchange GitHub's OIDC token for
-  the `presence-github-deploy` role (Deploy) or `presence-github-deploy-rc`
-  (Deploy RC), from
+- The workflow has no AWS keys. It exchanges GitHub's OIDC token for
+  the `presence-github-deploy` role, from
   [presence_infra/github-deploy.yaml](../presence_infra/github-deploy.yaml),
-  whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and
-  `AWS_DEPLOY_RC_ROLE_ARN`.
-- The prod role trusts only `*GA` tag runs, the RC role `*RC*` tag runs
-  and manual runs from `main`, so the jobs have no `environment:`, which
-  would change that subject. The repository uses GitHub's **immutable
+  whose ARN is the repository variable `AWS_DEPLOY_ROLE_ARN`.
+- The role trusts only `*GA` tag runs, so the job has no `environment:`,
+  which would change that subject. The repository uses GitHub's **immutable
   OIDC subject claims** (`use_immutable_subject`), so tokens identify it
   as `repo:prodbytes@<owner id>/presence@<repo id>:ref:…` rather than
-  `repo:prodbytes/presence:ref:…`; both roles trust both forms
+  `repo:prodbytes/presence:ref:…`; the role trusts both forms
   (`GitHubImmutableRepository` and `GitHubRepository`).
-- Before deploying, both workflows check out full history and refuse a
+- Before deploying, the workflow checks out full history and refuses a
   commit that isn't on `main` (`git merge-base --is-ancestor <commit>
   origin/main`); see [Release builds](release.md#release-trust).
 
 ### Permissions, per stage, from one definition
 
 `github-deploy.yaml` uses `Fn::ForEach` (the `AWS::LanguageExtensions`
-transform) over the two stage prefixes, `presence` (prod) and
-`presence-rc` (RC), so both stages get the same policies, differing only
-in prefix, `presence:stage` tag value and domain. For each stage it makes:
+transform) over the stage prefixes, of which there's one, `presence`
+(prod): the policies differ by stage only in prefix, `presence:stage` tag
+value and domain. For the stage it makes:
 
 - **`<prefix>-github-deploy-stacks`** (managed policy): CloudFormation on
   `<prefix>-*` stacks and the `Serverless` and `LanguageExtensions`
@@ -264,8 +215,7 @@ in prefix, `presence:stage` tag value and domain. For each stage it makes:
   only for the stage's domain and names under it
   (`route53:ChangeResourceRecordSetsNormalizedRecordNames`: prod
   `presence.nu01.com` and `*.presence.nu01.com`, which covers
-  `sh.presence.nu01.com` and validation records; RC
-  `rc.presence.nu01.com` and `*.rc.presence.nu01.com`); and the resources
+  `sh.presence.nu01.com` and validation records); and the resources
   that have no name to scope by, through their **`presence:stage` tag**:
   - CloudFront distributions (update, delete, invalidate) and ACM
     certificates (delete, update options) only with the stage's tag;
@@ -291,51 +241,42 @@ in prefix, `presence:stage` tag value and domain. For each stage it makes:
   [account deletion](account-deletion.md)), live sync on
   `presence/<stage>/*` topics, and reading the stage's own Secrets Manager
   secrets, named `<prefix>/…` (`StageSecrets`: the Google Play service
-  account's key for [store purchases](payments-api.md#store-purchases);
-  `presence/*` never matches `presence-rc/*`). Changing it means updating the
+  account's key for [store purchases](payments-api.md#store-purchases)).
+  Changing it means updating the
   `presence-github-deploy` stack by hand. `scripts/deploy.sh` passes it to `identity.yaml` and the auth API
   (`PermissionsBoundary`; SAM's `Globals.Function.PermissionsBoundary`).
-  So a deploy can't create a role reaching past its stage: an RC function
-  can't read prod's tables or bucket, or mint tokens for prod's pool.
+  So a deploy can't create a role reaching past the stage's own
+  resources.
 - **`<prefix>-sam-artifacts-<account>`**, the stage's **SAM artifact
   bucket** (private, encrypted, objects expire after 30 days).
   `scripts/deploy.sh` runs `sam deploy --s3-bucket <it> --s3-prefix
   <stack>`; `samconfig.toml` no longer sets `resolve_s3`, so SAM's shared
-  `aws-sam-cli-managed-default` bucket, which both stages could write, is
+  `aws-sam-cli-managed-default` bucket, which other roles could write, is
   no longer used (or allowed). Its settings are the administrator's.
 
-The prod role's `presence-*` prefix also covers `presence-rc-*` and
-`presence-sh`: prod is the more trusted stage. The RC role's covers only
-`presence-rc-*`.
+The role's `presence-*` prefix also covers `presence-sh`.
 
-### Stage separation
+### What the role can't be scoped to
 
-What the RC role still can't be kept from, in the same account:
+What the deploy role can still reach beyond Presence's own resources, in
+the shared account:
 
 - **HTTP APIs:** API Gateway HTTP APIs have only IDs; `/apis/*` stays
-  account-wide, so the RC role could change prod's API (routes,
+  account-wide, so the role could change another project's API (routes,
   integrations). Tag-based conditions on API Gateway's sub-resources
   weren't adopted (they'd need every route and integration tagged).
 - **Origin access controls and response headers policies:** only IDs and
-  no tags, so the RC role could update or delete prod's (e.g. weaken its
-  CSP or break its bucket access).
+  no tags, so the role could update or delete any in the account.
 - **`cognito-identity:SetIdentityPoolRoles`** has no resource to scope:
-  the RC role could set prod's pool's roles, though only to `presence-rc-*`
-  roles (`PassRole`), whose trust is the RC pool, so it would break prod
-  sign-in rather than reach prod data.
-- **Route 53 health checks** have no names: either role can change any
+  the role could set any pool's roles, though only to `presence-*` roles
+  (`PassRole`).
+- **Route 53 health checks** have no names: the role can change any
   (until those permissions are dropped).
 - `iot:DescribeEndpoint`, `cloudformation:ListExports` and creating the
   untaggable CloudFront resources are account-wide (read-only or new
   resources).
-- The account also holds other projects' stacks; both roles are kept to
+- The account also holds other projects' stacks; the role is kept to
   Presence's names, tags and records.
-
-**Recommended:** move the release candidate to its **own AWS account**
-(an AWS Organizations member account with its own OIDC provider, role,
-zone delegation for `rc.presence.nu01.com` and SAM bucket). Account
-boundaries separate everything above, with no tags to keep right. Not
-done yet.
 
 ### Setting it up, and updating it
 
@@ -355,30 +296,29 @@ whenever `github-deploy.yaml` changes, before the next deploy.
    `APPLE_SIGNIN_KEY_PARAMETER` and `APPLE_TEAM_ID` (repository
    variables).
 2. Configure rbacr's `RBACR_TRUSTED_ISSUERS` with the stage's issuer.
-3. Deploy RC, then GA (backends, then the web app, in one `deploy.sh`).
+3. Deploy GA (backends, then the web app, in one `deploy.sh`).
 4. Install the new Android and iOS builds: older ones send Google ID
    tokens, which every API now refuses.
 
 **Moving to the boundaries and tags** (an earlier change; once, in this
 order):
 
-1. With admin credentials, tag the existing resources of both stages:
-   `bash scripts/tag-stage-resources.sh prod` and `… rc` (the
-   distributions and certificates of `presence-web`, `presence-sh` and
-   `presence-rc-web`, and both identity pools; `DRY_RUN=1` lists them).
+1. With admin credentials, tag the existing resources:
+   `bash scripts/tag-stage-resources.sh prod` (the distributions and
+   certificates of `presence-web` and `presence-sh`, and the identity
+   pool; `DRY_RUN=1` lists them).
    Without the tags, the new policies refuse to update them.
 2. Merge the change to `main`.
 3. With admin credentials, update `presence-github-deploy` (the command in
    `presence_infra/README.md`, now with `CAPABILITY_AUTO_EXPAND`). From
    here, deploys from before this change fail (SAM's shared bucket is no
    longer allowed); deploys from `main` work.
-4. Cut the RC and GA releases as usual. Their deploys add the tags to the
+4. Cut the GA release as usual. Its deploy adds the tags to the
    templates and attach the boundary to the existing roles
    (`PutRolePermissionsBoundary`; the roles' policies are unchanged, so no
    `PutRolePolicy` runs on a role without one). If one fails on IAM, run
    it once by hand with admin credentials (`TAG=<tag> bash
-   scripts/deploy.sh`, `STAGE=rc` for the RC), then go back to the
-   workflows.
+   scripts/deploy.sh`), then go back to the workflow.
 
 ### Settings
 
@@ -386,11 +326,11 @@ order):
   `GOOGLE_WEB_CLIENT_ID`, and rbacr's from the repository secret
   `RBACR_TOKEN` (a root's token) and the variables `RBACR_URL` and
   `RBACR_SYSTEM` (unset: `https://rbacr.nu01.com`, GA rbacr, and
-  `presence`). Both prod and RC Presence use GA rbacr unless `RBACR_URL`
-  says otherwise; prod accepts only GA rbacr; local development uses
-  rbacr's RC ([Local CDN](local-cdn.md)). The same URL and system go to
-  the auth API, the health check and the app's build. GA rbacr's CORS
-  allows https://presence.nu01.com and https://rc.presence.nu01.com, and
+  `presence`). Presence uses GA rbacr unless `RBACR_URL` says otherwise,
+  and prod accepts only GA rbacr; local development uses GA rbacr too
+  ([Local CDN](local-cdn.md)). The same URL and system go to the auth
+  API, the health check and the app's build. GA rbacr's CORS allows
+  https://presence.nu01.com, and
   its `RBACR_GOOGLE_AUDIENCES` lists Presence's Google web, Android and
   iOS client IDs, so the app can ask it as the user; see
   [Auth API](auth-api.md). Who is a root is rbacr's root list, not a
@@ -465,12 +405,13 @@ strict-origin-when-cross-origin`, `X-XSS-Protection: 1; mode=block`), with
   passes `aws cloudformation validate-template` and cfn-lint; its
   `Fn::ForEach` expansion, with each stage's values filled in, passes IAM
   Access Analyzer's `validate-policy` (only "redundant resource"
-  suggestions), and `aws iam simulate-custom-policy` on the RC policies
-  allows creating a `presence-rc-*` role only with the RC boundary,
-  attaching only `AWSLambdaBasicExecutionRole`, updating a distribution,
-  certificate or pool only when tagged `rc`, tagging one already tagged
-  `prod` never, writing only its own SAM bucket, and changing records only
-  under `rc.presence.nu01.com`; and refuses the prod role its own role,
+  suggestions), and `aws iam simulate-custom-policy` on one stage's
+  generated policies allows creating a `<prefix>-*` role only with that
+  stage's boundary, attaching only `AWSLambdaBasicExecutionRole`,
+  updating a distribution, certificate or pool only when tagged with its
+  stage, tagging one tagged with another stage never, writing only its own
+  SAM bucket, and changing records only under its domain; and refuses the
+  role its own role,
   its stack, and `DeleteRolePermissionsBoundary`. Every managed policy is
   under IAM's 6,144-character limit (the largest, the edge policy, about
   5,930 with `CostTags`: three separate statements took it over, and
@@ -485,14 +426,6 @@ strict-origin-when-cross-origin`, `X-XSS-Protection: 1; mode=block`), with
   made the model fail; without `blob:` in `connect-src` reading back a
   clip was refused, so it's there). The index policy still redirects `/`
   to `/app/` with the meta refresh removed.
-- The Deploy RC workflow, on the tag `0.2.202609270725-RC`: it logged in
-  through OIDC as `presence-github-deploy-rc`, deployed the four RC stacks,
-  and its smoke test passed. The live check found `version.json` at
-  `0.2.202609270725`, `/`, `/app/` and `/api/events` (since removed)
-  returning 200, and the
-  app rendering in headless Chrome.
-
-
 - `TAG=0.1.0-GA bash scripts/deploy.sh`, run by hand with admin
   credentials, created both stacks, uploaded, and passed its smoke test.
 - On the live site:

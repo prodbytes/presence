@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  presence_api_auth (stacks presence-auth-api and presence-rc-auth-api):
+  presence_api_auth (stack presence-auth-api):
   GET /api/auth/profile returns the signed-in user's profile (found by the
   token's subject, or made at the first sign-in), the roles a linked
   account shares from the profile's owner (only presence_user and
@@ -37,7 +37,7 @@ Parameters:
     Type: String
     Default: ''
     Description: >
-      The site's host (presence.nu01.com, rc.presence.nu01.com): the session
+      The site's host (presence.nu01.com): the session
       tokens' issuer is https://<it>, whose /.well-known/openid-configuration
       and jwks.json are static files on the site (scripts/deploy.sh copies
       them from this API's /api/auth/.well-known/*), where API Gateway's JWT
@@ -103,7 +103,7 @@ Parameters:
       The SSM SecureString parameter holding the Sign in with Apple key (the
       .p8 file's PEM), put there by an administrator, never in the repository
       or a template, under the stage's prefix (the permissions boundary allows
-      only /<prefix>/*): /presence/apple-signin-key, /presence-rc/apple-signin-key.
+      only /<prefix>/*): /presence/apple-signin-key.
       Only its name is passed; the session function reads it
       (ssm:GetParameter on it alone).
     AllowedPattern: '(/[A-Za-z0-9_.-]+)*'
@@ -199,10 +199,10 @@ Parameters:
   Stage:
     Type: String
     Default: prod
-    AllowedValues: [prod, rc]
+    AllowedValues: [prod]
     Description: >
-      The stage (scripts/deploy.sh's STAGE). Only prod keeps recognition's
-      models warm (WarmUp): the RC stage has little traffic.
+      The stage (scripts/deploy.sh's STAGE), prod, the only one: it keeps
+      recognition's models warm (WarmUp), unless LocalCloud.
 
 Conditions:
   HasGoogleClient: !Not [!Equals [!Ref GoogleWebClientId, '']]
@@ -223,7 +223,7 @@ Conditions:
   HasFeedbackTable: !Not [!Equals [!Ref FeedbackTable, '']]
   HasPermissionsBoundary: !Not [!Equals [!Ref PermissionsBoundary, '']]
   # Recognition's warm-ups (infer and describe) run in prod only, never in
-  # the RC stage or the local stack (specs/cloud-recognition.md, "Warm-up").
+  # the local stack (specs/cloud-recognition.md, "Warm-up").
   WarmUp: !And
     - !Equals [!Ref Stage, prod]
     - !Equals [!Ref LocalCloud, 'false']

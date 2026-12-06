@@ -130,7 +130,7 @@ to reach (`FLOCI_SERVICES_CLOUDFRONT_ALLOWED_PRIVATE_ORIGIN_HOSTS`).
   or private addresses only with `FLOCI_SECURITY_ALLOW_PRIVATE_JWT_TARGETS`
   (set in [compose.yaml](compose.yaml); Floci's ports are bound to
   127.0.0.1).
-- **No roles locally:** rbacr's RC can't reach the local issuer, so it
+- **No roles locally:** rbacr can't reach the local issuer, so it
   can't verify local session tokens, and the app's roles check fails.
 - The hook takes longer than Floci's default 30 s
   (`FLOCI_INIT_HOOKS_TIMEOUT_SECONDS` is 180).

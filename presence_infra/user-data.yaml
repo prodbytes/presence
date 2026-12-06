@@ -179,7 +179,7 @@ Outputs:
     Description: The app's USER_DATA_BUCKET
     Value: !Ref UserDataBucket
     Export:
-      # presence-user-data-bucket for prod, presence-rc-user-data-bucket for RC
+      # presence-user-data-bucket
       Name: !Sub ${AWS::StackName}-bucket
   UserDataBucketArn:
     Value: !GetAtt UserDataBucket.Arn

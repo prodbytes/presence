@@ -143,7 +143,7 @@ and **answers pings** ([device presence](device-presence.md)). It
 subscribes to `requests` only: it takes no other device's events, sends no
 `copied` acks and ignores `sync` requests. Its endpoint is built in from
 `IOT_ENDPOINT` (or `PRESENCE_STREAMER_IOT_ENDPOINT`), and its stage is
-`rc` for the RC's site, else `prod` (`PRESENCE_STREAMER_STAGE`).
+`prod`.
 
 ## When it connects
 
@@ -259,8 +259,8 @@ A free profile's devices (`LiveConfig.free`) cost almost nothing in AWS
 ## Topics and messages
 
 - **Topics**, per profile and stage: `presence/<stage>/<identityId>/<kind>`,
-  where `<stage>` is `prod` or `rc` (the build's `PRESENCE_STAGE`; any
-  other build is `prod`, as local builds use production's pool) and
+  where `<stage>` is `prod`, the only stage, in every build (local builds
+  use production's pool too) and
   `<identityId>` the profile's Cognito identity (its folder in the
   bucket). Events go on `events`; `requests` and `acks` carry [device
   presence](device-presence.md)'s pings and pongs, and `requests` the
@@ -385,8 +385,8 @@ already keeps other profiles off the topic.
   heartbeat). A profile reaches only its own topics, as with its S3
   prefix. Free and premium identities get the same permissions: a free
   profile's lower use is the app's schedule, not a policy.
-- **The IoT policy** `presence-live-sync` (`presence-rc-live-sync` for the
-  RC; `LivePolicy`, output `LivePolicyName`): the same statements, with the
+- **The IoT policy** `presence-live-sync` (`LivePolicy`, output
+  `LivePolicyName`): the same statements, with the
   identity as a policy variable. AWS IoT requires a policy attached to an
   authenticated Cognito identity besides its role, so **the auth API
   attaches it** at `POST /api/auth/credentials` (`iot:AttachPolicy`, target
@@ -407,11 +407,11 @@ already keeps other profiles off the topic.
   from `.env` (`IOT_ENDPOINT`, see `.env.example`). The streamer's builds
   (`scripts/streamer.sh`) take it from `IOT_ENDPOINT` too: the Release
   workflow's repository variable, or `.env`.
-- **The deploy roles** (`github-deploy.yaml`) may manage `presence-*` (RC:
-  `presence-rc-*`) IoT policies and their versions, and call
+- **The deploy role** (`github-deploy.yaml`) may manage `presence-*` IoT
+  policies and their versions, and call
   `iot:DescribeEndpoint`. An administrator updates that stack by hand (see
   [presence_infra/README.md](../presence_infra/README.md)); it was updated
-  on 2026-10-06, and `0.6.202610061801` deployed live sync to prod and RC.
+  on 2026-10-06, and `0.6.202610061801` deployed live sync.
 
 ## Off
 
@@ -571,7 +571,7 @@ query holds the session token.
   follow-up).
 
 - The automated tests use a fake broker. Live sync has been deployed to
-  prod and RC since `0.6.202610061801` (2026-10-06, with the updated
+  prod since `0.6.202610061801` (2026-10-06, with the updated
   `github-deploy.yaml`, see **Infrastructure**); its real connections
   (the presigned URL, client ID and topic policies, `AttachPolicy` from
   the auth API's role, the `mqtt_client` transports on Android, desktop

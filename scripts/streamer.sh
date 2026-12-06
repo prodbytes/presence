@@ -18,7 +18,7 @@
 #   else .env); without them the streamer asks for them at run time.
 # - Live sync's AWS IoT endpoint comes from IOT_ENDPOINT (the environment,
 #   else .env), as the app's builds: the account's iot:Data-ATS endpoint,
-#   the same for prod and the RC. Without it the streamer's live sync is
+#   as prod's. Without it the streamer's live sync is
 #   off unless PRESENCE_STREAMER_IOT_ENDPOINT sets one at run time.
 # - The version is scripts/version.sh's (VERSION_Z overrides Z).
 set -euo pipefail

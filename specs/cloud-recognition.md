@@ -359,13 +359,11 @@ timing warm`). The instance stays loaded between requests, and when
 Lambda replaces it (some every 2 hours, an 81 s reload), the schedule pays
 the load, not a person.
 
-- **Prod only**: the auth API template's `Stage` parameter (`prod` by
-  default, `rc`; `scripts/deploy.sh` passes its `STAGE`) and the `WarmUp`
+- **Prod only**: the auth API template's `Stage` parameter (`prod`, the
+  only value; `scripts/deploy.sh` passes its `STAGE`) and the `WarmUp`
   condition (`Stage` is `prod` and `LocalCloud` is `false`) set each
-  `Warm` rule's state: `ENABLED` in prod, `DISABLED` in the RC stage and
-  the local stack (the rule exists but never fires). The RC stage has
-  little traffic, so its first recognition request after a while may
-  time out once while the model loads.
+  `Warm` rule's state: `ENABLED` in prod, `DISABLED` in the local stack
+  (the rule exists but never fires).
 - **Training has no warm-up**: it runs in the background (daily), so a
   cold start's minute doesn't matter; a request that times out at the
   API still loads the model, and the next try finds it.

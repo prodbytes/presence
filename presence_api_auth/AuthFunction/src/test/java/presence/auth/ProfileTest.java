@@ -1276,8 +1276,8 @@ class ProfileTest {
 
         assertEquals("CognitoIdentity GetId: UnknownOperationException (HTTP 400); "
                 + "the endpoint doesn't implement it: a local AWS emulator (Floci, in the local"
-                + " stack) has no CognitoIdentity, so this works only against AWS (the RC or"
-                + " production)", Aws.cause(e));
+                + " stack) has no CognitoIdentity, so this works only against AWS"
+                + " (production)", Aws.cause(e));
     }
 
     @Test

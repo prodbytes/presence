@@ -70,13 +70,13 @@
     then from the API's answer 🔑 OIDC
     (`GOOGLE_WEB_CLIENT_ID` set, or ⚪ authentication off), ☁️ AWS
     (`COGNITO_IDENTITY_POOL_ID` and `USER_DATA_BUCKET` set, or ⚪ nothing
-    shipped to S3) and 👮 RBACR (`.env`'s `RBACR_RC_TOKEN` set, or ⚪ the local auth API can't tell a linked account's shared membership or a profile's tier),
+    shipped to S3) and 👮 RBACR (`.env`'s `RBACR_TOKEN` set, or ⚪ the local auth API can't tell a linked account's shared membership or a profile's tier),
     all three ❌ when the API doesn't answer. With AWS set, ☁️ AWS is ✅
     when Floci has the [local cloud](local-cloud.md)'s bucket (the local
     auth API then gives credentials itself), or implements Cognito
     Identity (an unsigned `GetId` for a made-up pool); ❌ with neither,
     since the local auth API couldn't issue credentials; last 💎 RBACR svc, the /health of
-    rbacr's RC (`RBACR_RC_URL`, default https://rc.rbacr.nu01.com), which
+    rbacr (`RBACR_URL`, default GA https://rbacr.nu01.com), which
     the local web build asks for the user's roles and the local auth API
     for shared membership. For example: `🏠 Index ✅ · … · 🔑 OIDC ⚪ · …`.
     Sourcing the script defines `run_checks` (one pass) without starting
@@ -169,8 +169,8 @@ The [README](../README.md) is the project's front page. It covers:
   `devbox services restart 4-floci`, and inspecting it with the AWS CLI
   (`--endpoint-url http://localhost:4566`, dummy credentials). Cloud sync
   isn't emulated;
-- deploying to AWS (it first sends readers to Before you start): `*RC*` tags deploy to https://rc.presence.nu01.com,
-  and `*GA` tags to production, https://presence.nu01.com;
+- deploying to AWS (it first sends readers to Before you start): `*GA`
+  tags deploy to production, https://presence.nu01.com;
 - contributing: contributions are welcome, and merged changes are deployed
   automatically with the next tag.
 

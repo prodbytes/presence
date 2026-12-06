@@ -122,8 +122,7 @@ sam validate --lint
 sam build
 ```
 
-`scripts/deploy.sh` deploys it as `presence-auth-api` (or
-`presence-rc-auth-api` with `STAGE=rc`), passing the site's web client ID,
+`scripts/deploy.sh` deploys it as `presence-auth-api`, passing the site's web client ID,
 its domain (the session issuer) and Sign in with Apple's settings; its
 `SessionIssuer` output goes to the payments stack.
 Its outputs export the tables' names (`<stack>-ProfilesTable`,

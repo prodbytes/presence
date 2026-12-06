@@ -150,7 +150,7 @@
   beside the modes (`subjects.watches`).
 - **The build's version** is after the IDs, centred, quiet
   (`onSurfaceVariant`) at `bodyMedium` (14 sp, as the IDs at the bottom): only
-  `X.Y.Z`, e.g. "Presence 0.4.202610011900", with no `-RC`/`-GA` suffix.
+  `X.Y.Z`, e.g. "Presence 0.4.202610011900", with no `-GA` suffix.
   `scripts/make.sh` compiles it in as `PRESENCE_VERSION` (the same version
   as `--build-name`). The dev servers (`scripts/flutter-web.sh`,
   `flutter-run.sh`) pass it too, with Z the time they started. A bare

@@ -64,7 +64,7 @@ final class Aws {
             if ("UnknownOperationException".equals(details.errorCode())) {
                 cause += "; the endpoint doesn't implement it: a local AWS emulator (Floci,"
                         + " in the local stack) has no " + details.serviceName()
-                        + ", so this works only against AWS (the RC or production)";
+                        + ", so this works only against AWS (production)";
             }
             return cause;
         }

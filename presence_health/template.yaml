@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  presence_health (stacks presence-health and presence-rc-health): GET
+  presence_health (stack presence-health): GET
   /health (public, no token) checks everything the auth API needs (its
   settings, its DynamoDB tables, the user-data bucket, the identity pool,
   Google's token signing keys and rbacr) and answers 200 "status":"ok" or

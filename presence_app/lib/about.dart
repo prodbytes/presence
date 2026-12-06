@@ -79,7 +79,7 @@ class AboutParagraph extends StatelessWidget {
 
 /// The site's Privacy Policy and Terms of Service, on the same site as
 /// the app's API ([ApiConfig.baseUrl]): the page's own on web,
-/// presence.nu01.com (or `API_BASE_URL`, e.g. the RC's) on Android and iOS.
+/// presence.nu01.com (or `API_BASE_URL`) on Android and iOS.
 abstract final class LegalPages {
   static Uri get privacy => ApiConfig.baseUrl.resolve('/privacy');
   static Uri get terms => ApiConfig.baseUrl.resolve('/tos');

@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Tags the current commit with the current version and a release kind, and
 # pushes the tag, which starts the Release workflow
-# (.github/workflows/release.yml). Used by scripts/release-rc.sh and
-# scripts/release-ga.sh: `bash scripts/tag-release.sh RC|GA`.
+# (.github/workflows/release.yml). Used by scripts/release-ga.sh:
+# `bash scripts/tag-release.sh GA`.
 #
 # The tag is X.Y.Z-<kind>: X and Y from version.X.txt and version.Y.txt, Z
 # the current time (see scripts/version.sh). The workflow builds with that
-# same version. The commit must be on main (the Deploy, Deploy RC and
-# Release workflows refuse others), and the tag is signed (git tag -s, with
+# same version. The commit must be on main (the Deploy and Release
+# workflows refuse others), and the tag is signed (git tag -s, with
 # your configured GPG or SSH signing key; see specs/release.md). DRY_RUN=1
 # checks and prints the tag without creating it.
 set -euo pipefail
 
 kind="${1:-}"
 case "$kind" in
-  RC | GA) ;;
-  *) echo "usage: $0 RC|GA" >&2; exit 2 ;;
+  GA) ;;
+  *) echo "usage: $0 GA" >&2; exit 2 ;;
 esac
 
 cd "$(dirname "$0")/.."

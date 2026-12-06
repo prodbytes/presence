@@ -6,9 +6,9 @@
 # their next deploy; this only lets that deploy (and the deploy roles) touch
 # resources created before the tags existed.
 #
-#   bash scripts/tag-stage-resources.sh prod|rc
+#   bash scripts/tag-stage-resources.sh prod
 #
-# Run it for both stages before updating presence-github-deploy. DRY_RUN=1
+# Run it before updating presence-github-deploy. DRY_RUN=1
 # prints what it would tag. Needs admin credentials (tagging any
 # distribution, certificate and identity pool).
 set -euo pipefail
@@ -16,8 +16,7 @@ set -euo pipefail
 stage="${1:-}"
 case "$stage" in
   prod) stacks=(presence-web presence-sh presence-identity) ;;
-  rc) stacks=(presence-rc-web presence-rc-identity) ;;
-  *) echo "usage: $0 prod|rc" >&2; exit 2 ;;
+  *) echo "usage: $0 prod" >&2; exit 2 ;;
 esac
 export AWS_REGION="${AWS_REGION:-us-east-1}"
 export AWS_DEFAULT_REGION="$AWS_REGION"

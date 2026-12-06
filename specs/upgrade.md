@@ -242,12 +242,13 @@ See [Payments API](payments-api.md#store-purchases) for what's checked.
 3. **The trial**: on `presence.premium.monthly`, an introductory offer,
    "Free", duration 1 week, for new subscribers in every territory.
 4. **App Store Server Notifications**: Version 2, production URL
-   https://presence.nu01.com/api/payments/store/apple-notifications and
-   sandbox URL https://rc.presence.nu01.com/api/payments/store/apple-notifications.
+   https://presence.nu01.com/api/payments/store/apple-notifications, and
+   the same URL as the sandbox URL (sandbox notifications count only
+   while the stack takes the sandbox, `StoreAllowSandbox`).
    Use **Request a Test Notification** to check (the API answers 200 to a
    `TEST`).
-5. Sandbox testers (Users and Access → Sandbox) to try purchases with the
-   RC or a TestFlight build.
+5. Sandbox testers (Users and Access → Sandbox) to try purchases with a
+   TestFlight build (while `StoreAllowSandbox` is true).
 6. Submit both subscriptions with the app version that first sells them.
 
 ### Google Play Console (Android)
@@ -271,13 +272,13 @@ See [Payments API](payments-api.md#store-purchases) for what's checked.
    subscriptions**. (It can take up to a day to start working.)
 5. Store the key file in AWS Secrets Manager, in the stage's account and
    region, named under its prefix, for example
-   `aws secretsmanager create-secret --name presence/google-play-service-account --secret-string file://key.json`
-   (and `presence-rc/google-play-service-account` for the RC), encrypted
+   `aws secretsmanager create-secret --name presence/google-play-service-account --secret-string file://key.json`,
+   encrypted
    with the default `aws/secretsmanager` key; then set
    `GOOGLE_PLAY_SECRET` ([Payments API](payments-api.md#deploying)) and
    delete the downloaded key.
 6. License testers (Settings → License testing) to buy without being
-   charged on the RC.
+   charged (while `StoreAllowSandbox` is true).
 
 ### rbacr and the deploy
 

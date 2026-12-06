@@ -286,8 +286,8 @@ is an infrastructure and cost decision. Until then the per-route limits
 are what slow abuse. (Guessing voucher codes is rbacr's to slow: its
 redeem route answers 429 when throttled, and it records every failed
 attempt.)
-- **Deploy:** `scripts/deploy.sh` runs `sam build` and `sam deploy` (stacks
-  `presence-auth-api` and `presence-rc-auth-api`, uploading to the stage's
+- **Deploy:** `scripts/deploy.sh` runs `sam build` and `sam deploy` (stack
+  `presence-auth-api`, uploading to the stage's
   own artifact bucket, `<prefix>-sam-artifacts-<account>`, and with
   `PermissionsBoundary`, the stage's boundary, on every function role; see
   [Production deploy](deploy.md#github-access)) before the site, and
@@ -313,9 +313,9 @@ attempt.)
   tables, deployed from this template at every start, behind an HTTP
   API with the same session authorizer (its issuer the local API on
   Floci's loopback address; [Sessions](sessions.md#locally)). Nothing local reaches AWS; its
-  rbacr is rbacr's RC (https://rc.rbacr.nu01.com, `RBACR_RC_*` in
-  `.env`), as is the local web build's, while prod's is GA rbacr
-  (https://rbacr.nu01.com): `deploy.sh` refuses any other rbacr for prod.
+  rbacr is GA rbacr (https://rbacr.nu01.com, unless `RBACR_*` in `.env`
+  say otherwise), as is the local web build's and prod's: `deploy.sh`
+  refuses any other rbacr for prod.
 - **Tests** (JUnit, `mvn test`):
   - profiles (`ProfilesTest`): found by subject, created and linked at a
     first sign-in, never a repeated ID, races; see

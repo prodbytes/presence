@@ -57,7 +57,7 @@ It needs `ffmpeg`, `rclone`, `python3-opencv` and, for the camera module,
 ```sh
 cd presence_streamer && go test ./...      # unit tests
 bash scripts/streamer.sh                   # armhf + arm64 tarballs (and .debs with dpkg-deb)
-go run . run --source test --api https://rc.presence.nu01.com   # the test pattern, no camera
+go run . run --source test --api https://presence.nu01.com   # the test pattern, no camera
 ```
 
 `main_e2e_test.go` runs the whole pipeline against rclone's own S3 server

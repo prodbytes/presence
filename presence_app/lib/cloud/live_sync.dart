@@ -239,7 +239,7 @@ class LiveSync extends ChangeNotifier {
   final String endpoint;
   final String region;
 
-  /// `prod` or `rc`: the topics' second level, as in the IoT policy.
+  /// `prod`: the topics' second level, as in the IoT policy.
   final String stage;
   final LiveConnect? _connect;
   final DateTime Function() _now;

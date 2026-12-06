@@ -49,9 +49,8 @@ abstract final class CloudConfig {
         : null;
   }
 
-  /// The stage in live sync's topics (`presence/<stage>/...`): `rc` for
-  /// the release candidate's build, `prod` for every other build (local
-  /// builds sync with production's bucket and pool).
-  static const String liveStage =
-      String.fromEnvironment('PRESENCE_STAGE') == 'rc' ? 'rc' : 'prod';
+  /// The stage in live sync's topics (`presence/<stage>/...`): `prod`, the
+  /// only stage, for every build (local builds sync with production's
+  /// bucket and pool).
+  static const String liveStage = 'prod';
 }

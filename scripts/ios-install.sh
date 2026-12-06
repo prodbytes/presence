@@ -29,11 +29,6 @@ if [[ ! "$device" =~ ^[A-Za-z0-9-]+$ ]]; then
   exit 1
 fi
 
-# The build calls production's auth API (ApiConfig), whose roles are GA
-# rbacr's: so does the app's own rbacr client, unless RBACR_URL says.
-# Without it, dart-defines.sh would take .env's RBACR_RC_URL (for local
-# web builds), and the phone would show "No roles yet" for everyone.
-export RBACR_URL="${RBACR_URL:-https://rbacr.nu01.com}"
 source ../scripts/dart-defines.sh
 source ../scripts/version.sh
 flutter build ios --release "${DART_DEFINES[@]}" \

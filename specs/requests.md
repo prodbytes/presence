@@ -7576,3 +7576,36 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        builds, installs and starts the release on the paired iPhone with
        GA rbacr, as `scripts/android-install.sh` does for Android.
      - Specs: [iOS](ios.md).
+
+516. **No more release candidate: GA is the only stage.** (2026-12-06)
+     - Asked: delete everything related to the RC (release candidate),
+       so GA is the only release and deploy stage. The RC's AWS stacks
+       (rc.presence.nu01.com, rc.rbacr.nu01.com) are deleted separately.
+     - Changed: removed the Deploy RC workflow, `scripts/release-rc.sh`,
+       the RC icons (`icon_rc*`, `presence_app/web_rc/`) and title, and
+       `STAGE=rc` from `scripts/deploy.sh` (now always prod),
+       `tag-release.sh` (`GA` only), `tag-stage-resources.sh` and
+       `cost-report.py` (one stage; other costs are Shared). The Release
+       workflow no longer triggers on `*RC*` tags, and only `*GA` tags
+       upload to App Store Connect. `presence-github-deploy` loses the
+       `presence-github-deploy-rc` role and the `presence-rc` stage's
+       policies, boundary and SAM bucket; the templates take only the
+       `prod` stage (`Stage`, `presence/…` secrets). The app no longer
+       reads `PRESENCE_STAGE` (live sync's stage is always `prod`), and
+       Android's App Links drop rc.presence.nu01.com; presence-streamer
+       drops `--stage`, the Pi kiosk's Chromium policy the RC origin.
+       Every build, and the local Floci stack, now uses GA rbacr:
+       `scripts/dart-defines.sh` and the health monitor read `RBACR_URL`
+       and `RBACR_SYSTEM` (default https://rbacr.nu01.com and
+       `presence`), `process-compose.yaml` passes `.env`'s `RBACR_URL`,
+       `RBACR_TOKEN` and `RBACR_SYSTEM` to Floci, and `.env.example` has
+       no `RBACR_RC_*`; the phone and release build scripts no longer
+       override `RBACR_URL`. `CLAUDE.md`'s barrel roll cuts and checks
+       the GA release only.
+     - Specs: [Production deploy](deploy.md), [Release builds](release.md),
+       [App icon](app-icon.md), [Configuration](configuration.md),
+       [Local CDN](local-cdn.md), [Live sync](live-sync.md),
+       [Streamer](streamer.md), [Health check](health-check.md),
+       [Cost report](cost-report.md), [Payments API](payments-api.md),
+       [Sessions](sessions.md), [Upgrade](upgrade.md) and the others that
+       named the RC.

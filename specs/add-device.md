@@ -40,7 +40,7 @@ The link is a plain `https` URL:
 - **No app** (a laptop, or a phone without Presence): it opens the site,
   which is the app on web.
 - **Android with the app:** an App Link (an intent filter for
-  `https://presence.nu01.com/app…` and `https://rc.presence.nu01.com/app…`)
+  `https://presence.nu01.com/app…`)
   hands it to the app (`app_links`). Android opens it there without asking
   only once the site has the app's `/.well-known/assetlinks.json` (see the
   limitations); until then, Android opens it in the browser, unless the

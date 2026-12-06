@@ -84,8 +84,8 @@ type options struct {
 	usbcamEvery                                               time.Duration
 	detector, models, python, rclone, ffmpeg, ffprobe, rpicam string
 	// Live sync (specs/streamer.md, "Live sync"): the AWS IoT endpoint (off:
-	// none) and the topics' stage (empty: from the API).
-	iotEndpoint, stage string
+	// none).
+	iotEndpoint string
 }
 
 // env is the PRESENCE_STREAMER_<name> setting, or def.
@@ -274,7 +274,6 @@ func parse(name string, args []string) (*options, *flag.FlagSet) {
 	}
 	fs.DurationVar(&o.usbcamEvery, "usbcam-every", usbcamEvery, "how often USB cameras' new videos are fetched")
 	fs.StringVar(&o.iotEndpoint, "iot-endpoint", env("IOT_ENDPOINT", iotEndpoint), "live sync's AWS IoT endpoint (<id>-ats.iot.<region>.amazonaws.com), or off")
-	fs.StringVar(&o.stage, "stage", env("STAGE", ""), "live sync's stage, prod or rc (default: rc for an rc. site, else prod)")
 	fs.StringVar(&o.rclone, "rclone", env("RCLONE", "rclone"), "rclone")
 	fs.StringVar(&o.ffmpeg, "ffmpeg", env("FFMPEG", "ffmpeg"), "ffmpeg")
 	fs.StringVar(&o.ffprobe, "ffprobe", env("FFPROBE", "ffprobe"), "ffprobe")

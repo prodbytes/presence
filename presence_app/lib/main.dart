@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:idb_shim/idb_shim.dart' show IdbFactory;
 
 import 'app_log.dart';
-import 'app_version.dart';
 import 'battery.dart';
 import 'auth/api_config.dart';
 import 'barrel_roll.dart';
@@ -912,7 +911,7 @@ class _PresenceAppState extends State<PresenceApp> {
   /// The app in the language Settings picked (or the device's).
   Widget _app(BuildContext context) => MaterialApp(
     scaffoldMessengerKey: _messenger,
-    title: AppVersion.title,
+    title: 'Presence',
     debugShowCheckedModeBanner: false,
     theme: gruvboxSoftDarkTheme(),
     locale: _config.config.language.locale,

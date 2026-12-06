@@ -20,7 +20,7 @@
 #   and fetches HTTP or private addresses only with
 #   FLOCI_SECURITY_ALLOW_PRIVATE_JWT_TARGETS (compose.yaml), and then
 #   only from a literal IP, not a host name;
-# - rbacr's RC can't reach that issuer, so it can't verify local session
+# - rbacr can't reach that issuer, so it can't verify local session
 #   tokens: the app's own roles check (GET /api/me) fails locally. See the
 #   known limitations in specs/sessions.md.
 #
@@ -73,17 +73,17 @@ signing_key=$(aws kms create-key --key-spec RSA_2048 --key-usage SIGN_VERIFY \
 aws s3 mb s3://presence-local-sam >/dev/null
 aws cloudformation package --template-file "$BUILD/template.yaml" \
   --s3-bucket presence-local-sam --output-template-file /tmp/presence-auth-api.yaml >/dev/null
-# rbacr's RC (rc.rbacr.nu01.com, its own database), from .env's RBACR_RC_*:
-# what a linked account shares from its profile's owner (RBAC mode), never
-# GA rbacr, which prod uses. The app asks rbacr for its own roles itself.
+# rbacr (GA rbacr, https://rbacr.nu01.com, unless .env's RBACR_URL says),
+# from .env's RBACR_*: what a linked account shares from its profile's owner
+# (RBAC mode). The app asks rbacr for its own roles itself.
 if [ -n "$CLIENT_ID" ] && [ -z "${RBACR_TOKEN:-}" ]; then
-  echo "presence: RBACR_RC_TOKEN isn't set (.env); nobody who signs in has a role" >&2
+  echo "presence: RBACR_TOKEN isn't set (.env); nobody who signs in has a role" >&2
 fi
 aws cloudformation deploy --stack-name "$STACK" \
   --template-file /tmp/presence-auth-api.yaml --capabilities CAPABILITY_IAM \
   --parameter-overrides "GoogleWebClientId=$CLIENT_ID" "Architecture=$ARCH" \
     "IdentityPoolId=${COGNITO_IDENTITY_POOL_ID:-}" "UserDataBucket=${USER_DATA_BUCKET:-}" \
-    "RbacrUrl=${RBACR_URL:-https://rc.rbacr.nu01.com}" "RbacrToken=${RBACR_TOKEN:-}" \
+    "RbacrUrl=${RBACR_URL:-https://rbacr.nu01.com}" "RbacrToken=${RBACR_TOKEN:-}" \
     "RbacrSystem=${RBACR_SYSTEM:-presence}" "LocalCloud=true" \
     "SessionIssuer=$ISSUER" "SigningKeyArn=$signing_key" >/dev/null
 

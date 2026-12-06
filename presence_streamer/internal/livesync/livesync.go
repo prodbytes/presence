@@ -52,7 +52,7 @@ type Config struct {
 	Endpoint string
 	// Region signs the URL; empty is the endpoint's (or IdentityID's).
 	Region string
-	// Stage is the topics' second level: prod or rc.
+	// Stage is the topics' second level: prod, the only stage.
 	Stage string
 	// IdentityID is the profile's Cognito identity, DeviceID this
 	// streamer's.
@@ -113,8 +113,8 @@ func New(cfg Config) (*Live, error) {
 	default:
 		return nil, fmt.Errorf("live sync: %q isn't an AWS IoT endpoint", cfg.Endpoint)
 	}
-	if cfg.Stage != "prod" && cfg.Stage != "rc" {
-		return nil, fmt.Errorf("live sync: stage %q: prod or rc", cfg.Stage)
+	if cfg.Stage != "prod" {
+		return nil, fmt.Errorf("live sync: stage %q: only prod", cfg.Stage)
 	}
 	if !identityID.MatchString(cfg.IdentityID) || !SafeID(cfg.DeviceID) || len(cfg.MediaKey) > 64 {
 		return nil, errors.New("live sync: a bad identity, device ID or media key")
