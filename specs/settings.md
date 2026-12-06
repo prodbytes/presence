@@ -143,7 +143,11 @@
   latest events its screen lists and maps (the Monitoring map's one dot
   per subject doesn't depend on it; see [Subjects](subjects.md)). Stored
   values are kept
-  (raised to 10 if below).
+  (raised to 10 if below). Then **Watched presence: seen after** (default
+  30 min) and **Watched absence: not seen for** (default 4 h), from 5 min
+  to 24 h, and a note: the timeouts of [watched subjects](subject-watch.md),
+  stored as `subjects.presenceMinutes` and `subjects.absenceMinutes`
+  beside the modes (`subjects.watches`).
 - **The build's version** is after the IDs, centred, quiet
   (`onSurfaceVariant`) at `bodyMedium` (14 sp, as the IDs at the bottom): only
   `X.Y.Z`, e.g. "Presence 0.4.202610011900", with no `-RC`/`-GA` suffix.

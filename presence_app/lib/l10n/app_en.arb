@@ -1914,6 +1914,9 @@
   "settingsSubjectEvents": "How many events to load at once",
   "settingsSubjectsSection": "Events",
   "settingsUsbCamSection": "USB cameras",
+  "settingsWatchAbsence": "Watched absence: not seen for",
+  "settingsWatchNote": "Tap the bell on a subject's label on an event to watch them: told when they're seen after the first time away, or when they're not seen for the second. Only while the app is open on this device.",
+  "settingsWatchPresence": "Watched presence: seen after",
   "storeDays": "{count, plural, =1{1 day} other{{count} days}}",
   "@storeDays": {
     "description": "A free trial's length",
@@ -2162,5 +2165,81 @@
   "usbcamStreamer": "The streamer they're plugged into",
   "usbcamUnattended": "Unattended: keep only the parts with movement and delete videos from the camera once fetched",
   "usbcamUnattendedHint": "For a camera left recording, so its card doesn't fill up. Off: every video is kept and nothing on the camera is deleted.",
-  "usbcamUnplugged": "Not plugged in: its new videos are fetched once it's back."
+  "usbcamUnplugged": "Not plugged in: its new videos are fetched once it's back.",
+  "watchAbsenceTooltip": "Watching for {name} missing: told when not seen for {duration}. Tap to stop watching",
+  "@watchAbsenceTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "watchMissingBody": "Not seen for {duration}, last at {time}",
+  "@watchMissingBody": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "watchMissingNever": "Not seen in the {duration} since watching started",
+  "@watchMissingNever": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "watchMissingTitle": "{name} hasn't been seen",
+  "@watchMissingTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "watchOffTooltip": "Not watching {name}: tap to be told when they're seen",
+  "@watchOffTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "watchPresenceTooltip": "Watching for {name}: told when they're seen after {duration} away. Tap to be told when they're missing",
+  "@watchPresenceTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "watchSeenBody": "{camera} · {time}",
+  "@watchSeenBody": {
+    "placeholders": {
+      "camera": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "watchSeenTitle": "{name} was seen",
+  "@watchSeenTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

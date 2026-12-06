@@ -699,6 +699,9 @@
   "settingsSubjectEvents": "Quantos eventos carregar de uma vez",
   "settingsSubjectsSection": "Eventos",
   "settingsUsbCamSection": "Câmeras USB",
+  "settingsWatchAbsence": "Ausência vigiada: não visto em",
+  "settingsWatchNote": "Toque no sino na etiqueta de um sujeito em um evento para vigiá-lo: aviso quando aparecer após o primeiro tempo sem ser visto, ou quando não for visto no segundo. Só com o app aberto neste dispositivo.",
+  "settingsWatchPresence": "Presença vigiada: visto após",
   "storeDays": "{count, plural, =1{1 dia} other{{count} dias}}",
   "storeDeleteAccountSubscription": "Excluir sua conta não cancela uma assinatura Premium: cancele-a antes nas configurações de assinaturas {store, select, apple{da App Store} google{do Google Play} other{da loja}}.",
   "storeEveryDay": "dia",
@@ -754,5 +757,13 @@
   "usbcamStreamer": "O streamer em que estão conectadas",
   "usbcamUnattended": "Sem supervisão: manter só as partes com movimento e apagar os vídeos da câmera depois de buscados",
   "usbcamUnattendedHint": "Para uma câmera deixada gravando, assim o cartão não enche. Desligado: todo vídeo é mantido e nada é apagado da câmera.",
-  "usbcamUnplugged": "Desconectada: os vídeos novos são buscados quando ela voltar."
+  "usbcamUnplugged": "Desconectada: os vídeos novos são buscados quando ela voltar.",
+  "watchAbsenceTooltip": "Vigiando se {name} falta: aviso se não for visto em {duration}. Toque para parar de vigiar",
+  "watchMissingBody": "Não visto em {duration}, a última vez às {time}",
+  "watchMissingNever": "Não visto nas {duration} desde que a vigilância começou",
+  "watchMissingTitle": "{name} não foi visto",
+  "watchOffTooltip": "Sem vigiar {name}: toque para saber quando aparecer",
+  "watchPresenceTooltip": "Vigiando {name}: aviso quando aparecer após {duration} sem ser visto. Toque para saber quando faltar",
+  "watchSeenBody": "{camera} · {time}",
+  "watchSeenTitle": "{name} foi visto"
 }

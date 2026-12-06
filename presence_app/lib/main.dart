@@ -51,6 +51,8 @@ import 'tab_memory.dart';
 import 'storage/media_platform.dart';
 import 'storage/media_store.dart';
 import 'storage/persistence.dart';
+import 'notify/notifier.dart';
+import 'subject_watch.dart';
 import 'storage/retention.dart';
 import 'theme.dart';
 
@@ -230,6 +232,19 @@ class _PresenceAppState extends State<PresenceApp> {
       apiCheckInterval: const Duration(minutes: 15),
     );
     _lifecycle = AppLifecycleListener(onResume: _roles.onResume);
+    // The subjects watched from the event cards: notified here when one
+    // arrives or is missing.
+    _watcher = SubjectWatcher(
+      log: _log,
+      config: _config,
+      notifier: Notifier.platform(),
+      l10n: () => SubjectWatcher.l10nFor(_config.config.language.locale),
+      profileOf: () => _roles.profile,
+      now: widget.now,
+      onAlert: (title, body) => _messenger.currentState?.showSnackBar(
+        SnackBar(content: Text('$title. $body')),
+      ),
+    );
     _payments = PaymentsService(
       auth: _auth,
       client: widget.paymentsClient ?? HttpPaymentsClient(ApiConfig.baseUrl),
@@ -814,9 +829,16 @@ class _PresenceAppState extends State<PresenceApp> {
   /// Checks the auth API when the app comes back ([RolesService.onResume]).
   late final AppLifecycleListener _lifecycle;
 
+  /// Notifies when a watched subject arrives or is missing.
+  late final SubjectWatcher _watcher;
+
+  /// The app's snackbars, for the watched subjects' alerts.
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+
   @override
   void dispose() {
     _lifecycle.dispose();
+    _watcher.dispose();
     _settingsWait?.cancel();
     _auth.removeListener(_onAuthChanged);
     _links?.cancel();
@@ -875,7 +897,7 @@ class _PresenceAppState extends State<PresenceApp> {
               exportEvent: _exportEvent,
               importEvent: _importEvent,
               now: widget.now,
-              child: app!,
+              child: SubjectWatchScope(watcher: _watcher, child: app!),
             ),
             child: ListenableBuilder(
               listenable: _config,
@@ -889,6 +911,7 @@ class _PresenceAppState extends State<PresenceApp> {
 
   /// The app in the language Settings picked (or the device's).
   Widget _app(BuildContext context) => MaterialApp(
+    scaffoldMessengerKey: _messenger,
     title: AppVersion.title,
     debugShowCheckedModeBanner: false,
     theme: gruvboxSoftDarkTheme(),

@@ -72,6 +72,9 @@ app, as opposed to a clip's **Tags** (things seen, like "bottle"; see
   subject (or tags a known one). When recognition can't name them, a
   **"Who is this?"** event also asks for it in the events. See [Event
   flags](event-flags.md).
+- **Watching a subject:** before the **x**, a small watch icon cycles
+  unwatched, monitored presence and monitored absence ([Watched
+  subjects](subject-watch.md)).
 - **Removing a subject from an event:** a small **x** after each name
   (`RemoveLabelButton`, key `event-subject-remove-<id>`, tooltip "Remove
   subject Rex from this event") removes, at once and without asking, every tag of

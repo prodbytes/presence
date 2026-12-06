@@ -440,6 +440,43 @@ class _SettingsViewState extends State<SettingsView> {
                   onChanged: (v) =>
                       setSubjects((s) => s.copyWith(mapEvents: v.round())),
                 ),
+                // Watched subjects (an event card's subject pill): how long
+                // without being seen makes an arrival, and a miss.
+                for (final (key, label, value, change) in [
+                  (
+                    'watch-presence-slider',
+                    l.settingsWatchPresence,
+                    subjects.presenceTimeout,
+                    (Duration d) =>
+                        setSubjects((s) => s.copyWith(presenceTimeout: d)),
+                  ),
+                  (
+                    'watch-absence-slider',
+                    l.settingsWatchAbsence,
+                    subjects.absenceTimeout,
+                    (Duration d) =>
+                        setSubjects((s) => s.copyWith(absenceTimeout: d)),
+                  ),
+                ])
+                  _LabeledSlider(
+                    key: Key(key),
+                    label: label,
+                    format: (v) =>
+                        formatEvery(SubjectsConfig.timeouts[v.round()]),
+                    value: _timeoutIndex(value).toDouble(),
+                    min: 0,
+                    max: (SubjectsConfig.timeouts.length - 1).toDouble(),
+                    divisions: SubjectsConfig.timeouts.length - 1,
+                    onChanged: (v) =>
+                        change(SubjectsConfig.timeouts[v.round()]),
+                  ),
+                Text(
+                  l.settingsWatchNote,
+                  key: const Key('watch-note'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
             SettingsSection(
@@ -767,6 +804,13 @@ class SettingsSection extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The index of [timeout] in [SubjectsConfig.timeouts], or of the nearest
+/// one above it.
+int _timeoutIndex(Duration timeout) {
+  final i = SubjectsConfig.timeouts.indexWhere((t) => t >= timeout);
+  return i < 0 ? SubjectsConfig.timeouts.length - 1 : i;
 }
 
 /// A schedule interval, as "30 min", "4 h", "1 h 30 min" or "24 h".

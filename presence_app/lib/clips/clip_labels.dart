@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../annotations.dart';
+import '../config.dart';
+import '../event_flags.dart';
 import '../events.dart';
 import '../l10n/l10n.dart';
+import '../subject_watch.dart';
 import 'clip_model.dart';
 
 /// The border of a label on a clip (a subject or a tag): the theme's main
@@ -99,6 +102,13 @@ class ClipObjectTags extends StatelessWidget {
                             ),
                           ),
                         ),
+                        // A person or an animal is a (general) subject:
+                        // it can be watched.
+                        if (isPersonOrAnimal(o.label))
+                          SubjectWatchButton(
+                            watchKey: SubjectsConfig.generalKey(o.label),
+                            name: o.label,
+                          ),
                         RemoveLabelButton(
                           key: Key('$keyPrefix-remove-${o.label}'),
                           label: o.label,
