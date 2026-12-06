@@ -63,10 +63,14 @@ if (buildsReleaseBundle && !hasUploadKey) {
 
 android {
     namespace = "com.nu01.presence"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 needs API 37.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications needs the newer Java APIs on older
+        // Androids (subject watch notifications).
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -120,4 +124,5 @@ dependencies {
     // account (GoogleSilentSignIn). google_sign_in_android uses the same
     // version, but doesn't expose it to the app.
     implementation("com.google.android.gms:play-services-auth:21.6.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

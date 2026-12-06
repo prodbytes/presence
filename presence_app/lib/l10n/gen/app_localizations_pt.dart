@@ -2638,6 +2638,16 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsUsbCamSection => 'Câmeras USB';
 
   @override
+  String get settingsWatchAbsence => 'Ausência vigiada: não visto em';
+
+  @override
+  String get settingsWatchNote =>
+      'Toque no sino na etiqueta de um sujeito em um evento para vigiá-lo: aviso quando aparecer após o primeiro tempo sem ser visto, ou quando não for visto no segundo. Só com o app aberto neste dispositivo.';
+
+  @override
+  String get settingsWatchPresence => 'Presença vigiada: visto após';
+
+  @override
   String storeDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2897,4 +2907,44 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get usbcamUnplugged =>
       'Desconectada: os vídeos novos são buscados quando ela voltar.';
+
+  @override
+  String watchAbsenceTooltip(String name, String duration) {
+    return 'Vigiando se $name falta: aviso se não for visto em $duration. Toque para parar de vigiar';
+  }
+
+  @override
+  String watchMissingBody(String duration, String time) {
+    return 'Não visto em $duration, a última vez às $time';
+  }
+
+  @override
+  String watchMissingNever(String duration) {
+    return 'Não visto nas $duration desde que a vigilância começou';
+  }
+
+  @override
+  String watchMissingTitle(String name) {
+    return '$name não foi visto';
+  }
+
+  @override
+  String watchOffTooltip(String name) {
+    return 'Sem vigiar $name: toque para saber quando aparecer';
+  }
+
+  @override
+  String watchPresenceTooltip(String name, String duration) {
+    return 'Vigiando $name: aviso quando aparecer após $duration sem ser visto. Toque para saber quando faltar';
+  }
+
+  @override
+  String watchSeenBody(String camera, String time) {
+    return '$camera · $time';
+  }
+
+  @override
+  String watchSeenTitle(String name) {
+    return '$name foi visto';
+  }
 }

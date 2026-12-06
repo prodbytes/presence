@@ -733,37 +733,157 @@ class LiveConfig {
   int get hashCode => Object.hash(mode, every, free);
 }
 
-/// The Subjects screens.
+/// How a subject is watched ([SubjectsConfig.watches]): not at all, for
+/// when they're seen, or for when they aren't.
+enum SubjectWatch {
+  /// The default: no notifications.
+  unwatched,
+
+  /// Notifies when the subject is seen after [SubjectsConfig.presenceTimeout]
+  /// without being seen: they arrived (Julio entered the room).
+  presence,
+
+  /// Notifies when the subject hasn't been seen for
+  /// [SubjectsConfig.absenceTimeout] (Suerte the cat not seen for a while).
+  absence;
+
+  /// The next mode, as the subject's watch button cycles them.
+  SubjectWatch get next => values[(index + 1) % values.length];
+}
+
+/// The Subjects screens, and the subjects watched.
 @immutable
 class SubjectsConfig {
-  const SubjectsConfig({this.mapEvents = defaultMapEvents});
+  const SubjectsConfig({
+    this.mapEvents = defaultMapEvents,
+    this.watches = const {},
+    this.presenceTimeout = defaultPresenceTimeout,
+    this.absenceTimeout = defaultAbsenceTimeout,
+  });
 
   static const int minMapEvents = 10;
   static const int maxMapEvents = 500;
   static const int mapEventsStep = 10;
   static const int defaultMapEvents = 100;
 
+  /// The timeouts' choices, in Settings.
+  static const List<Duration> timeouts = [
+    Duration(minutes: 5),
+    Duration(minutes: 10),
+    Duration(minutes: 15),
+    Duration(minutes: 30),
+    Duration(hours: 1),
+    Duration(hours: 2),
+    Duration(hours: 4),
+    Duration(hours: 8),
+    Duration(hours: 12),
+    Duration(hours: 24),
+  ];
+  static const Duration defaultPresenceTimeout = Duration(minutes: 30);
+  static const Duration defaultAbsenceTimeout = Duration(hours: 4);
+
   /// How many events load at once: a subject's latest events its screen
   /// shows (and maps), and each subject's on the Subjects map.
   final int mapEvents;
 
-  SubjectsConfig copyWith({int? mapEvents}) => SubjectsConfig(
-    mapEvents: (mapEvents ?? this.mapEvents).clamp(minMapEvents, maxMapEvents),
+  /// The subjects watched, by key: a named subject's `subject:<id>`, a
+  /// general one's `general:<label>` ([subjectKey], [generalKey]); the
+  /// rest are [SubjectWatch.unwatched].
+  final Map<String, SubjectWatch> watches;
+
+  /// Seen again after this long without being seen: a watched subject
+  /// ([SubjectWatch.presence]) arrived.
+  final Duration presenceTimeout;
+
+  /// Not seen for this long: a watched subject ([SubjectWatch.absence]) is
+  /// missing.
+  final Duration absenceTimeout;
+
+  /// The [watches] key of the named subject [name] (any case and spaces).
+  static String subjectKey(String name) =>
+      'subject:${name.trim().toLowerCase()}';
+
+  /// The [watches] key of the general subject [label] (`human`, `cat`).
+  static String generalKey(String label) =>
+      'general:${label.trim().toLowerCase()}';
+
+  /// How [key] is watched.
+  SubjectWatch watchOf(String key) => watches[key] ?? SubjectWatch.unwatched;
+
+  /// With [key] watched as [watch] ([SubjectWatch.unwatched] drops it).
+  SubjectsConfig withWatch(String key, SubjectWatch watch) => copyWith(
+    watches: {
+      for (final MapEntry(:key, :value) in watches.entries) key: value,
+      key: watch,
+    }..removeWhere((_, w) => w == SubjectWatch.unwatched),
   );
 
-  Map<String, Object?> toJson() => {'mapEvents': mapEvents};
+  SubjectsConfig copyWith({
+    int? mapEvents,
+    Map<String, SubjectWatch>? watches,
+    Duration? presenceTimeout,
+    Duration? absenceTimeout,
+  }) => SubjectsConfig(
+    mapEvents: (mapEvents ?? this.mapEvents).clamp(minMapEvents, maxMapEvents),
+    watches: Map.unmodifiable(watches ?? this.watches),
+    presenceTimeout: _timeout(presenceTimeout ?? this.presenceTimeout),
+    absenceTimeout: _timeout(absenceTimeout ?? this.absenceTimeout),
+  );
 
-  factory SubjectsConfig.fromJson(Map<String, Object?> json) =>
-      const SubjectsConfig().copyWith(
-        mapEvents: _num(json['mapEvents'])?.round(),
-      );
+  /// [d] kept within [timeouts].
+  static Duration _timeout(Duration d) => d < timeouts.first
+      ? timeouts.first
+      : d > timeouts.last
+      ? timeouts.last
+      : d;
+
+  Map<String, Object?> toJson() => {
+    'mapEvents': mapEvents,
+    if (watches.isNotEmpty)
+      'watches': {
+        for (final MapEntry(:key, :value) in watches.entries) key: value.name,
+      },
+    'presenceMinutes': presenceTimeout.inMinutes,
+    'absenceMinutes': absenceTimeout.inMinutes,
+  };
+
+  factory SubjectsConfig.fromJson(Map<String, Object?> json) {
+    final watches = <String, SubjectWatch>{};
+    if (json['watches'] case final Map map) {
+      for (final MapEntry(:key, :value) in map.entries) {
+        final watch = SubjectWatch.values
+            .where((w) => w.name == value)
+            .firstOrNull;
+        if (key is String && watch != null) watches[key] = watch;
+      }
+    }
+    Duration? minutes(Object? v) =>
+        _num(v) == null ? null : Duration(minutes: _num(v)!.round());
+    return const SubjectsConfig().copyWith(
+      mapEvents: _num(json['mapEvents'])?.round(),
+      watches: watches..removeWhere((_, w) => w == SubjectWatch.unwatched),
+      presenceTimeout: minutes(json['presenceMinutes']),
+      absenceTimeout: minutes(json['absenceMinutes']),
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
-      other is SubjectsConfig && other.mapEvents == mapEvents;
+      other is SubjectsConfig &&
+      other.mapEvents == mapEvents &&
+      mapEquals(other.watches, watches) &&
+      other.presenceTimeout == presenceTimeout &&
+      other.absenceTimeout == absenceTimeout;
 
   @override
-  int get hashCode => mapEvents.hashCode;
+  int get hashCode => Object.hash(
+    mapEvents,
+    Object.hashAllUnordered(
+      watches.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+    presenceTimeout,
+    absenceTimeout,
+  );
 }
 
 /// Recognizing subjects on new clips (see `recognition/`): on or off, and

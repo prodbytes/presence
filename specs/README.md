@@ -43,6 +43,10 @@ their data.
   events' top row; the list grouped by named subject, then general
   subject (human, cat), then tag, and the map each group's latest event;
   off, one list newest first and the latest events on the map.
+- [Watched subjects](subject-watch.md): a watch icon on each subject's
+  pill cycles unwatched, monitored presence (told when they arrive) and
+  monitored absence (told when not seen for a while); timeouts in
+  Settings; system notifications and a snackbar.
 - [Event files](event-files.md): Download on each event card saves the
   event, its clip and recording as one JSON file (opened, readable
   anywhere); Upload in the events' top row takes such a file in, into the

@@ -7538,3 +7538,22 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        latest located event; ungrouped, the latest `mapEvents` located
        events, fading. [Monitoring](monitoring.md) and
        [Subjects](subjects.md) say so; `CLAUDE.md` defines "subject".
+
+514. **Watch a subject: told when they arrive or are missing.** (2026-12-06)
+     - Asked: on each subject pill of the event cards, three modes,
+       unwatched (the default), monitored presence and monitored absence,
+       with an icon that shows the mode and switches it; in presence, be
+       told when the subject is seen within a configurable timeout (Julio
+       entering the room); in absence, when they aren't seen for a
+       configurable timeout (Suerte the cat not seen for a while).
+     - Changed: new [Watched subjects](subject-watch.md): the watch icon
+       on named subjects' pills and on human and animal tag chips;
+       `SubjectWatcher` tells on an arrival after the presence timeout
+       away and on a miss after the absence timeout, once each, through
+       a system notification (`flutter_local_notifications`; the
+       browser's Notification API on the web) and a snackbar. The modes
+       and two timeout sliders are in this device's settings
+       (`subjects.watches`, `presenceMinutes`, `absenceMinutes`). For the
+       plugin, Android enables core library desugaring, compiles against
+       API 37 and uses AGP 9.1.1; `RollingCamera` takes the encoder
+       capabilities as nullable, as API 37 declares them.

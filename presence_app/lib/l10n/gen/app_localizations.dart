@@ -4294,6 +4294,24 @@ abstract class AppLocalizations {
   /// **'USB cameras'**
   String get settingsUsbCamSection;
 
+  /// No description provided for @settingsWatchAbsence.
+  ///
+  /// In en, this message translates to:
+  /// **'Watched absence: not seen for'**
+  String get settingsWatchAbsence;
+
+  /// No description provided for @settingsWatchNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the bell on a subject\'s label on an event to watch them: told when they\'re seen after the first time away, or when they\'re not seen for the second. Only while the app is open on this device.'**
+  String get settingsWatchNote;
+
+  /// No description provided for @settingsWatchPresence.
+  ///
+  /// In en, this message translates to:
+  /// **'Watched presence: seen after'**
+  String get settingsWatchPresence;
+
   /// A free trial's length
   ///
   /// In en, this message translates to:
@@ -4629,6 +4647,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not plugged in: its new videos are fetched once it\'s back.'**
   String get usbcamUnplugged;
+
+  /// No description provided for @watchAbsenceTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching for {name} missing: told when not seen for {duration}. Tap to stop watching'**
+  String watchAbsenceTooltip(String name, String duration);
+
+  /// No description provided for @watchMissingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Not seen for {duration}, last at {time}'**
+  String watchMissingBody(String duration, String time);
+
+  /// No description provided for @watchMissingNever.
+  ///
+  /// In en, this message translates to:
+  /// **'Not seen in the {duration} since watching started'**
+  String watchMissingNever(String duration);
+
+  /// No description provided for @watchMissingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} hasn\'t been seen'**
+  String watchMissingTitle(String name);
+
+  /// No description provided for @watchOffTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Not watching {name}: tap to be told when they\'re seen'**
+  String watchOffTooltip(String name);
+
+  /// No description provided for @watchPresenceTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching for {name}: told when they\'re seen after {duration} away. Tap to be told when they\'re missing'**
+  String watchPresenceTooltip(String name, String duration);
+
+  /// No description provided for @watchSeenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{camera} · {time}'**
+  String watchSeenBody(String camera, String time);
+
+  /// No description provided for @watchSeenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was seen'**
+  String watchSeenTitle(String name);
 }
 
 class _AppLocalizationsDelegate

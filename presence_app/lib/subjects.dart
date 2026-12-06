@@ -14,6 +14,7 @@ import 'device_events.dart';
 import 'event_groups.dart';
 import 'events.dart';
 import 'l10n/l10n.dart';
+import 'subject_watch.dart';
 import 'location/map_parts.dart';
 import 'theme.dart';
 import 'time_format.dart';
@@ -449,6 +450,10 @@ class EventSubjects extends StatelessWidget {
                             ],
                           ),
                         ),
+                      ),
+                      SubjectWatchButton(
+                        watchKey: SubjectsConfig.subjectKey(t.name),
+                        name: t.name,
                       ),
                       RemoveLabelButton(
                         key: Key('event-subject-remove-${t.id}'),
