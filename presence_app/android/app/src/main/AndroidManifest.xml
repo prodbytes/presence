@@ -66,7 +66,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:host="presence.nu01.com" />
-                <data android:host="rc.presence.nu01.com" />
                 <data android:pathPrefix="/app" />
             </intent-filter>
             <!-- The links go to app_links, not to Flutter's router. -->

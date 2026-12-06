@@ -9,8 +9,8 @@ Google Play subscriptions** of the iOS and Android apps, which it verifies
 with the store and grants in rbacr ([below](#store-purchases)), and
 **Join free**, the mobile apps' free membership ([below](#join-free)). Its own
 module,
-[presence_api_payments/](../presence_api_payments): a SAM stack per stage
-(**`presence-payments`**, **`presence-rc-payments`**) with one Java 25
+[presence_api_payments/](../presence_api_payments): a SAM stack
+(**`presence-payments`**) with one Java 25
 Lambda (`PaymentsFunction`, `presence.payments.PaymentsHandler`), a
 DynamoDB table and its own HTTP API, served under **`/api/payments/*`** by
 the site's CloudFront distribution (origin `payments`, matched before the
@@ -234,9 +234,9 @@ and passes its domain to the site stack (`PaymentsApiDomainName`):
   answer 503), so a new iOS or Android user can't get in without a
   voucher.
 - **`GooglePlaySecretName`**: `GOOGLE_PLAY_SECRET` (the `GOOGLE_PLAY_SECRET`
-  variable for GA, `GOOGLE_PLAY_SECRET_RC` for the RC, else `.env`): the
-  Secrets Manager secret holding the Google service account's JSON key
-  file, named under the stage's prefix (`presence/…`, `presence-rc/…`).
+  variable in CI, else `.env`): the Secrets Manager secret holding the
+  Google service account's JSON key file, named under the stage's prefix
+  (`presence/…`).
   The function may read that secret only (`secretsmanager:GetSecretValue`
   on its ARN), and the stage's permissions boundary allows only its own
   prefix (`StageSecrets` in
@@ -247,13 +247,13 @@ and passes its domain to the site stack (`PaymentsApiDomainName`):
 - **`StoreAllowSandbox`**: `STORE_ALLOW_SANDBOX` (`true` or `false`; the
   `STORE_ALLOW_SANDBOX` variable for GA): App Store sandbox purchases
   (TestFlight, App Review, sandbox testers) and Google Play test purchases
-  (license testers) count. Default `true` for the RC, `false` for GA. App
+  (license testers) count. Default `false`. App
   Review buys in the sandbox with the production build, so GA must allow
   it **while a build is in review** (and anyone with a TestFlight build
   gets Premium for free while it does).
 - **`MonthlyLink`** and **`YearlyLink`**: `STRIPE_MONTHLY_LINK` and
   `STRIPE_YEARLY_LINK` from the environment, else `.env`, else the links
-  in `deploy.sh`. GA and RC both default to
+  in `deploy.sh`, which defaults to
   `https://buy.stripe.com/dRm9AT6F71VfbaN1tl2Ji03` for both plans (the
   link given on 2026-10-11 for each). A variable set but empty offers
   no default for that plan; anything but an HTTPS stripe.com link stops

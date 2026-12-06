@@ -3,9 +3,6 @@ package main
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
-	"net/url"
-	"strings"
 
 	"github.com/prodbytes/presence/presence_streamer/internal/livesync"
 	"github.com/prodbytes/presence/presence_streamer/internal/session"
@@ -21,13 +18,8 @@ func liveSync(o *options, deviceID, identityID string, key []byte, sess *session
 		logf("live sync: off (no IoT endpoint; PRESENCE_STREAMER_IOT_ENDPOINT sets one)")
 		return nil
 	}
-	stage, err := liveStage(o.stage, o.api)
-	if err != nil {
-		logf("live sync: off: %v", err)
-		return nil
-	}
 	live, err := livesync.New(livesync.Config{
-		Endpoint: o.iotEndpoint, Stage: stage, IdentityID: identityID, DeviceID: deviceID,
+		Endpoint: o.iotEndpoint, Stage: liveStage, IdentityID: identityID, DeviceID: deviceID,
 		MediaKey: base64.StdEncoding.EncodeToString(key),
 		// The session's credentials, renewed 5 minutes before they expire:
 		// the connection renews 2 minutes before, with the new ones.
@@ -42,23 +34,10 @@ func liveSync(o *options, deviceID, identityID string, key []byte, sess *session
 		logf("live sync: off: %v", err)
 		return nil
 	}
-	logf("live sync: %s, stage %s", o.iotEndpoint, stage)
+	logf("live sync: %s, stage %s", o.iotEndpoint, liveStage)
 	return live
 }
 
-// liveStage is live sync's stage (the topics' `presence/<stage>/…`, as the
-// IoT policy of the auth API's stage allows): stage when set (prod or
-// rc); otherwise rc for the release candidate's site (rc.…), prod for any
-// other.
-func liveStage(stage, api string) (string, error) {
-	switch stage {
-	case "prod", "rc":
-		return stage, nil
-	case "":
-		if u, err := url.Parse(api); err == nil && strings.HasPrefix(u.Hostname(), "rc.") {
-			return "rc", nil
-		}
-		return "prod", nil
-	}
-	return "", fmt.Errorf("--stage %q: use prod or rc", stage)
-}
+// liveStage is live sync's stage, the topics' `presence/<stage>/…`, as the
+// auth API's IoT policy allows: prod, the only stage.
+const liveStage = "prod"

@@ -463,7 +463,7 @@ uses and never receives: only a future backend would. Without `.env`, the
 account sheet says sign-in isn't set up. The Android client is registered with the development Mac's debug-key
 SHA-1 (recorded in the private repo). Each other signing key needs its
 own Android client in presence-492410 (a client takes one SHA-1): the
-upload key's (side-loaded RC and GA builds) and Play's app signing key's
+upload key's (side-loaded GA builds) and Play's app signing key's
 (Play installs), once Play signs the app.
 
 The iOS client (its ID is `GOOGLE_IOS_CLIENT_ID` in the private `.env`) was created

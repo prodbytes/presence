@@ -188,7 +188,7 @@ void main() {
         'localhost',
       );
       expect(
-        RbacrConfig.isSafe(Uri.parse('https://rc.rbacr.nu01.com')),
+        RbacrConfig.isSafe(Uri.parse('https://rbacr.example.com')),
         isTrue,
       );
       expect(RbacrConfig.isSafe(Uri.parse('ftp://rbacr.nu01.com')), isFalse);

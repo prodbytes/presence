@@ -60,7 +60,7 @@ final class GooglePlay {
     /**
      * From a service account's JSON key file ({@code client_email}, {@code
      * private_key}); throws when it isn't one. {@code allowTest} takes
-     * license testers' purchases (the RC).
+     * license testers' purchases.
      */
     static GooglePlay fromKeyFile(String json, Web web, Clock clock, boolean allowTest) {
         var file = JsonReader.object(json);

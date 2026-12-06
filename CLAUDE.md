@@ -38,14 +38,13 @@ cycle, in this order, stopping to report if any step fails:
 2. **Rebuild** the app and **run the tests** (`flutter analyze` and
    `flutter test` in `presence_app/`).
 3. **Merge** the open PRs into `main`.
-4. **Cut the RC and GA releases**: signed tags on the merge commit at the
-   tip of `main` (see [specs/release.md](specs/release.md)), pushed so the
+4. **Cut the GA release**: a signed tag on the merge commit at the tip of
+   `main` (see [specs/release.md](specs/release.md)), pushed so the
    Release and Deploy workflows run.
-5. **Check the live version**: wait for the Deploy and Deploy RC runs to
-   finish, then confirm https://presence.nu01.com/app/version.json and
-   https://rc.presence.nu01.com/app/version.json report the new tags'
-   version. Report it updated live, or report the failure (the failing
-   run, or the version still live).
+5. **Check the live version**: wait for the Deploy run to finish, then
+   confirm https://presence.nu01.com/app/version.json reports the new
+   tag's version. Report it updated live, or report the failure (the
+   failing run, or the version still live).
 6. **Deploy locally**: start the dev servers (`devbox services up`) and
    check they come up healthy.
 7. **Redeploy and restart on the Android phone** connected by USB, as a

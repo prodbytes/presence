@@ -14,8 +14,7 @@ the identity pool, Google's token signing keys and rbacr. It answers
 `"status":"fail"` and the failing checks; why a check failed goes only to
 the function's log.
 
-- **Its own stack per stage:** `presence-health` and `presence-rc-health`,
-  deployed by [scripts/deploy.sh](../scripts/deploy.sh) with the auth API
+- **Its own stack:** `presence-health`, deployed by [scripts/deploy.sh](../scripts/deploy.sh) with the auth API
   stack, whose table exports (`<AuthStackName>-ProfilesTable`,
   `-ProfileSubjectsTable` and `-LinkCodesTable`) it imports. CloudFormation
   won't remove an export another stack imports, so an existing health

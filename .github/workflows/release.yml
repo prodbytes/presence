@@ -2,14 +2,14 @@
 # Raspberry Pi camera kiosk .deb, and presence-streamer for 32- and 64-bit
 # Raspberry Pis) and publishes them as a GitHub release.
 #
-# - Tag pushes matching *QA or *RC* (e.g. 1.2.0-QA, 1.2.0-RC1) release that
-#   tag as a prerelease; *GA tags (e.g. 1.2.0-GA) as the latest full
-#   release. scripts/release-rc.sh and scripts/release-ga.sh push them.
+# - Tag pushes matching *QA (e.g. 1.2.0-QA) release that tag as a
+#   prerelease; *GA tags (e.g. 1.2.0-GA) as the latest full release.
+#   scripts/release-ga.sh pushes them.
 # - Manual dispatch releases the chosen tag, creating it on the dispatched
 #   commit if it doesn't exist yet (an existing tag must name that commit).
 #   Only a dispatch from main, of a commit on main, may publish a full
 #   release; from any other ref it's always a prerelease, never "latest".
-# - *GA and *RC* tags must name a commit on main (checked before building).
+# - *GA tags must name a commit on main (checked before building).
 # - Pull requests that change the build only build (no release), so a broken
 #   build shows up before a tag does.
 #
@@ -20,7 +20,7 @@
 # GOOGLE_DEVICE_CLIENT_SECRET secret (Google doesn't treat that kind of
 # client's secret as confidential: it ships in the binary). Its live sync
 # endpoint comes from the IOT_ENDPOINT variable (the account's AWS IoT
-# iot:Data-ATS endpoint, public; one for prod and the RC).
+# iot:Data-ATS endpoint, public).
 #
 # Store builds, when their secrets are set (never on pull requests; see
 # specs/release.md for how to make each one):
@@ -32,15 +32,14 @@
 #   IOS_DISTRIBUTION_CERTIFICATE_BASE64, IOS_DISTRIBUTION_CERTIFICATE_PASSWORD
 #   and IOS_APPSTORE_PROFILE_BASE64 make an App Store .ipa instead of the
 #   unsigned Runner.app; with APP_STORE_CONNECT_API_KEY_ID,
-#   APP_STORE_CONNECT_API_ISSUER_ID and APP_STORE_CONNECT_API_KEY_BASE64, an
-#   *RC* or *GA* tag's .ipa is also uploaded to App Store Connect (TestFlight).
+#   APP_STORE_CONNECT_API_ISSUER_ID and APP_STORE_CONNECT_API_KEY_BASE64, a
+#   *GA* tag's .ipa is also uploaded to App Store Connect (TestFlight).
 name: Release
 
 on:
   push:
     tags:
       - "*QA"
-      - "*RC*"
       - "*GA"
   workflow_dispatch:
     inputs:
@@ -126,8 +125,8 @@ jobs:
           echo "Release tag: $tag"
 
       # Where the release may come from, and whether it's a prerelease:
-      # - a pushed *GA or *RC* tag must name a commit on main; *GA is a
-      #   full release, anything else a prerelease;
+      # - a pushed *GA tag must name a commit on main and is a full
+      #   release; anything else is a prerelease;
       # - a manual run publishes a full release only when asked, from main,
       #   of a commit on main; an existing tag must name the dispatched commit.
       - id: trust
@@ -145,8 +144,8 @@ jobs:
           case "$EVENT" in
             pull_request) ;;
             push)
-              if [[ "$TAG" == *GA || "$TAG" == *RC* ]] && [[ "$on_main" != true ]]; then
-                echo "::error::$TAG ($commit) isn't on main; GA and RC releases are cut only from main"
+              if [[ "$TAG" == *GA ]] && [[ "$on_main" != true ]]; then
+                echo "::error::$TAG ($commit) isn't on main; GA releases are cut only from main"
                 exit 1
               fi
               [[ "$TAG" == *GA ]] && prerelease=false
@@ -169,7 +168,7 @@ jobs:
           echo "Commit $commit, on main: $on_main, prerelease: $prerelease"
 
       # One version for every platform's build. A tag that carries X.Y.Z
-      # (e.g. 1.0.202609261530-RC) keeps its Z, and its X.Y must match the
+      # (e.g. 1.0.202609261530-GA) keeps its Z, and its X.Y must match the
       # version files; any other build gets Z from the current time.
       - id: version
         name: Resolve the version
@@ -466,7 +465,7 @@ jobs:
           esac
           ls -l "$dist"
 
-      # TestFlight: an *RC* or *GA* tag's .ipa (both checked to be on main)
+      # TestFlight: a *GA tag's .ipa (checked to be on main)
       # goes to App Store Connect when its API key is set; review and
       # release stay manual there.
       - if: steps.ios_signing.outputs.export_options != '' && github.event_name == 'push'
@@ -476,8 +475,8 @@ jobs:
           API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
         run: |
-          if [[ "$TAG" != *GA && "$TAG" != *RC* ]]; then
-            echo "::notice::$TAG isn't an RC or GA tag: not uploading to App Store Connect"
+          if [[ "$TAG" != *GA ]]; then
+            echo "::notice::$TAG isn't a GA tag: not uploading to App Store Connect"
             exit 0
           fi
           if [[ -z "$API_KEY_ID" || -z "$API_ISSUER_ID" || -z "$API_KEY_BASE64" ]]; then
@@ -493,9 +492,9 @@ jobs:
           keys="$HOME/.appstoreconnect/private_keys"
           mkdir -p "$keys"
           base64 --decode > "$keys/AuthKey_$API_KEY_ID.p8" <<< "$API_KEY_BASE64"
-          # RC and GA tags pushed together can get the same build number (the
-          # build time, in seconds) for the same version, so the second upload
-          # is a duplicate of the first: that build is already there.
+          # A rerun of a tag's build uploads the same build number (the build
+          # time, in seconds) for the same version again, a duplicate of the
+          # earlier upload: that build is already there.
           set +e
           xcrun altool --upload-app --type ios --file "dist/presence-$TAG-ios.ipa" \
             --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/altool.log"
@@ -504,7 +503,7 @@ jobs:
           if (( status != 0 )); then
             if grep -q 'ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE' "$RUNNER_TEMP/altool.log" &&
                grep -Eq "previousBundleVersion : $BUILD_NUMBER\$" "$RUNNER_TEMP/altool.log"; then
-              echo "::notice::Build $BUILD_NUMBER is already in App Store Connect (another tag's run of the same build uploaded it): not uploading it again"
+              echo "::notice::Build $BUILD_NUMBER is already in App Store Connect (an earlier run of the same build uploaded it): not uploading it again"
             else
               exit "$status"
             fi

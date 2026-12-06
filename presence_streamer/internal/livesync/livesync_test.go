@@ -368,7 +368,7 @@ func TestRefusedSubscriptionStillPublishes(t *testing.T) {
 // queue up to the limit and the rest are dropped, at once.
 func TestPublishNeverBlocks(t *testing.T) {
 	log := &logs{}
-	l, err := New(Config{Endpoint: "127.0.0.1:1", Stage: "rc", IdentityID: identity, DeviceID: "brave_quiet_fox",
+	l, err := New(Config{Endpoint: "127.0.0.1:1", Stage: "prod", IdentityID: identity, DeviceID: "brave_quiet_fox",
 		Credentials: noCredentials, Logf: log.logf})
 	if err != nil {
 		t.Fatal(err)

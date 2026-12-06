@@ -168,8 +168,10 @@ void main() {
         final other = await cognito.session(tokenOf('p_b'));
         expect(other.credentials.accessKeyId, 'AKIA2');
         expect(bearers.last, 'Bearer ${tokenOf('p_b')}');
-        final rc = await cognito.session(tokenOf('p_b', iss: 'https://rc.x'));
-        expect(rc.credentials.accessKeyId, 'AKIA3');
+        final issuer = await cognito.session(
+          tokenOf('p_b', iss: 'https://other.x'),
+        );
+        expect(issuer.credentials.accessKeyId, 'AKIA3');
         // Not JWTs: per token, as before.
         await cognito.session('opaque-1');
         await cognito.session('opaque-1');

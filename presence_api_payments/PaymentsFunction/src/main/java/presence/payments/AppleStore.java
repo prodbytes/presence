@@ -10,7 +10,8 @@ import java.util.Set;
  * Store Server Notifications V2, each verified with {@link AppleJws}, then
  * checked to be Presence's ({@link StorePurchase#APP_ID}), a Premium
  * subscription ({@link StorePurchase#PRODUCTS}), and from the production
- * App Store, or the sandbox when {@code allowSandbox} (the RC).
+ * App Store, or the sandbox when {@code allowSandbox} (while a build is in
+ * App Review).
  */
 final class AppleStore {
 

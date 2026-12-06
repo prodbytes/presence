@@ -1,7 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
-  presence-web: the site at https://presence.nu01.com (and, as
-  presence-rc-web, https://rc.presence.nu01.com). One CloudFront
+  presence-web: the site at https://presence.nu01.com. One CloudFront
   distribution in front of the index page (/) and the Flutter web app
   (/app/), both from a private S3 bucket, the auth API (/api/*, the
   presence_api_auth SAM stack's HTTP API) and its health check (/health,
@@ -37,11 +36,11 @@ Parameters:
   Stage:
     Type: String
     Default: prod
-    AllowedValues: [prod, rc]
+    AllowedValues: [prod]
     Description: >
       The presence:stage tag on the certificate and distribution, which the
       deploy roles (presence_infra/github-deploy.yaml) are scoped by: prod,
-      or rc for presence-rc-web.
+      the only stage.
   OriginSecret:
     Type: String
     NoEcho: true

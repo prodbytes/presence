@@ -1,17 +1,15 @@
 AWSTemplateFormatVersion: '2010-09-09'
-# Fn::ForEach: one set of policies and one artifact bucket per stage, from a
-# single definition (deploy with CAPABILITY_AUTO_EXPAND).
+# Fn::ForEach: one set of policies and one artifact bucket per stage (prod is
+# the only one), from a single definition (deploy with CAPABILITY_AUTO_EXPAND).
 Transform: AWS::LanguageExtensions
 Description: >
   presence-github-deploy: lets GitHub Actions deploy Presence. An OIDC
   identity provider for token.actions.githubusercontent.com, a production
-  role that only *GA tag runs can assume, and a release-candidate role for
-  *RC* tag runs and manual runs from main. Per stage (prod: presence-*,
-  rc: presence-rc-*), from one definition: the deploy policies, the
-  permissions boundary every role the stage's stacks create must carry, and
-  the bucket SAM uploads the auth API's code to. Deployed by an
-  administrator, by hand (see presence_infra/README.md), tagged
-  project=presence tenancy=shared (it serves both stages).
+  role that only *GA tag runs can assume. Per stage (prod: presence-*, the
+  only stage), from one definition: the deploy policies, the permissions
+  boundary every role the stage's stacks create must carry, and the bucket
+  SAM uploads the auth API's code to. Deployed by an administrator, by hand
+  (see presence_infra/README.md), tagged project=presence tenancy=shared.
 
 Parameters:
   GitHubRepository:
@@ -41,16 +39,12 @@ Parameters:
 # Stage is the presence:stage tag on the resources that have no name to
 # scope by (CloudFront distributions, ACM certificates, Cognito identity
 # pools); Domain is the site, whose records (and subdomains' records) the
-# stage may change. prod's prefix also covers presence-rc-* and
-# presence-sh: the production role is the more trusted one.
+# stage may change. prod's prefix also covers presence-sh.
 Mappings:
   Stages:
     presence:
       Stage: prod
       Domain: presence.nu01.com
-    presence-rc:
-      Stage: rc
-      Domain: rc.presence.nu01.com
 
 Conditions:
   CreateProvider: !Equals [!Ref CreateOidcProvider, 'true']
@@ -66,12 +60,12 @@ Resources:
 
   Fn::ForEach::Stages:
     - Prefix
-    - [presence, presence-rc]
+    - [presence]
     - # The ceiling of every IAM role the stage's stacks create (the auth
       # API's function roles, the identity pool's authenticated role): the
       # deploy role can only create or change roles that carry it, so a
       # deploy can never make a role that reaches past the stage's own
-      # resources, or another stage's.
+      # resources.
       AppBoundary&{Prefix}:
         Type: AWS::IAM::ManagedPolicy
         Properties:
@@ -121,7 +115,6 @@ Resources:
                 Action: s3:ListBucket
                 Resource: !Sub arn:${AWS::Partition}:s3:::${Prefix}-user-data-*
               # The stage's identity pool only, by its presence:stage tag:
-              # an RC function can't mint tokens for production's pool.
               # IfExists, so this can never break sign-in if Cognito leaves
               # the key out; once a pool carries its tag (identity.yaml),
               # another stage's functions are refused.
@@ -138,7 +131,7 @@ Resources:
                     aws:ResourceTag/presence:stage: !FindInMap [Stages, !Ref Prefix, Stage]
               # The payments API reads the stage's own secrets (the Google
               # Play service account's key file, specs/payments-api.md),
-              # named <prefix>/...: presence/* never matches presence-rc/*.
+              # named <prefix>/....
               - Sid: StageSecrets
                 Effect: Allow
                 Action: secretsmanager:GetSecretValue
@@ -164,7 +157,7 @@ Resources:
                   StringLike:
                     aws:ResourceTag/presence:stack: !Sub ${Prefix}-*
               # Sign in with Apple's key, an SSM SecureString an administrator
-              # puts under /<prefix>/ (e.g. /presence-rc/apple-signin-key),
+              # puts under /<prefix>/ (e.g. /presence/apple-signin-key),
               # decrypted by SSM with its own key.
               - Sid: AppleKey
                 Effect: Allow
@@ -208,8 +201,7 @@ Resources:
 
       # Where sam deploy uploads the auth API's code and template
       # (scripts/deploy.sh: --s3-bucket), one bucket per stage instead of
-      # SAM's shared aws-sam-cli-managed-default bucket: the RC role can't
-      # write production's artifacts.
+      # SAM's shared aws-sam-cli-managed-default bucket.
       ArtifactBucket&{Prefix}:
         Type: AWS::S3::Bucket
         DeletionPolicy: Retain
@@ -496,7 +488,6 @@ Resources:
                   - s3:PutLifecycleConfiguration
                 Resource:
                   - !Sub arn:${AWS::Partition}:s3:::presence-sam-artifacts-${AWS::AccountId}
-                  - !Sub arn:${AWS::Partition}:s3:::presence-rc-sam-artifacts-${AWS::AccountId}
 
       # The functions' own log groups (3 of 3): apart, since the other
       # two are near IAM's 6144-character limit for a managed policy.
@@ -549,7 +540,7 @@ Resources:
               # in the nu01 repo polls /health now). Kept so the next deploy
               # can delete them, and re-create them if that deploy rolls
               # back. HealthCheckCreate, HealthChecks, Alarms and Topics can
-              # be dropped after the next GA (and RC) site deploy succeeds.
+              # be dropped after the next GA site deploy succeeds.
               # Route 53 health checks have no names to scope by, so any in
               # the account.
               - Sid: HealthCheckCreate
@@ -816,52 +807,13 @@ Resources:
         - !Ref EdgePolicypresence
         - !Ref LogsPolicypresence
 
-  RcDeployRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: presence-github-deploy-rc
-      Description: Assumed by GitHub Actions on *RC* tags and manual runs from main, to deploy the Presence release candidate (rc.presence.nu01.com)
-      MaxSessionDuration: 3600
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
-            Action: sts:AssumeRoleWithWebIdentity
-            Condition:
-              StringEquals:
-                token.actions.githubusercontent.com:aud: sts.amazonaws.com
-              StringLike:
-                # *RC* tag pushes (X.Y.Z-RC1), and manual runs from main, in
-                # either subject form (immutable IDs, or owner/name).
-                token.actions.githubusercontent.com:sub:
-                  - !Sub repo:${GitHubImmutableRepository}:ref:refs/tags/*RC*
-                  - !Sub repo:${GitHubImmutableRepository}:ref:refs/heads/main
-                  - !Sub repo:${GitHubRepository}:ref:refs/tags/*RC*
-                  - !Sub repo:${GitHubRepository}:ref:refs/heads/main
-      # The presence-rc stage's policies (Fn::ForEach above).
-      ManagedPolicyArns:
-        - !Ref DeployPolicypresencerc
-        - !Ref EdgePolicypresencerc
-        - !Ref LogsPolicypresencerc
-
 Outputs:
   DeployRoleArn:
     Description: Set as the repository variable AWS_DEPLOY_ROLE_ARN
     Value: !GetAtt DeployRole.Arn
-  RcDeployRoleArn:
-    Description: Set as the repository variable AWS_DEPLOY_RC_ROLE_ARN
-    Value: !GetAtt RcDeployRole.Arn
   AppBoundaryArn:
     Description: The prod stacks' roles' permissions boundary (scripts/deploy.sh passes it as PermissionsBoundary)
     Value: !Ref AppBoundarypresence
-  RcAppBoundaryArn:
-    Description: The RC stacks' roles' permissions boundary
-    Value: !Ref AppBoundarypresencerc
   ArtifactBucketName:
     Description: Where sam deploy uploads the prod auth API (scripts/deploy.sh)
     Value: !Ref ArtifactBucketpresence
-  RcArtifactBucketName:
-    Description: Where sam deploy uploads the RC auth API
-    Value: !Ref ArtifactBucketpresencerc

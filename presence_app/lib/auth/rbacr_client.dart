@@ -8,9 +8,8 @@ import 'roles_service.dart';
 /// for this build, and the rbacr system Presence's roles are in.
 ///
 /// Set at build time (`scripts/dart-defines.sh`): `RBACR_URL` is the same
-/// rbacr the stage's auth API uses (`scripts/deploy.sh`); local web builds
-/// use rbacr's RC (`.env`'s `RBACR_RC_URL`), like the local auth API, and
-/// phone builds GA rbacr, like the production auth API they call. Unset:
+/// rbacr the auth API uses (`scripts/deploy.sh`), GA rbacr unless `.env`
+/// says otherwise, for every build (deployed, local web and phone). Unset:
 /// GA rbacr, as `ApiConfig` defaults to production.
 abstract final class RbacrConfig {
   static const String _url = String.fromEnvironment('RBACR_URL');

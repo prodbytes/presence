@@ -118,7 +118,7 @@ web client's local origin**.
 
 At every start, Floci deploys the real auth API into itself, so sign-in,
 profiles and account linking work locally without AWS. Roles, vouchers
-and maintenance mode come from rbacr's RC, which the local web build
+and maintenance mode come from GA rbacr, which the local web build
 asks directly (see Roles below):
 
 - **Build:** [scripts/build-auth-api.sh](../scripts/build-auth-api.sh) runs
@@ -167,24 +167,24 @@ asks directly (see Roles below):
   above. The app gets its session from the local
   `POST /api/auth/session` with its Google ID token (issued for `.env`'s
   `GOOGLE_WEB_CLIENT_ID`).
-- **Roles** come from **rbacr's RC** (https://rc.rbacr.nu01.com, its own
-  database), never GA rbacr, which prod uses. The local web build
-  (`scripts/flutter-web.sh`) asks it directly with the user's session
-  token, which RC rbacr can't verify (it can't reach the local issuer), so
-  locally the roles check fails and a signed-in user sees the sign-up
-  screen ([Sessions](sessions.md#known-limitations)). The build:
-  `scripts/dart-defines.sh` passes `.env`'s `RBACR_RC_URL` and
-  `RBACR_RC_SYSTEM` (default https://rc.rbacr.nu01.com and `presence`) as
-  `RBACR_URL` and `RBACR_SYSTEM`, never `.env`'s `RBACR_URL` (which is
-  for deploys; see [Configuration](configuration.md)). RC rbacr's CORS
-  allows https://rc.presence.nu01.com, https://local.presence.nu01.com:8443
-  and http://localhost:8080. The local auth API uses the same RC for a
-  linked account's shared membership and the credentials' tier:
-  `RBACR_RC_URL`, `RBACR_RC_TOKEN` (a token of an RC root) and
-  `RBACR_RC_SYSTEM`, which `process-compose.yaml` passes to Floci as the
-  stack's rbacr. The hook warns when a client is set but no token.
-  Vouchers redeemed and maintenance switched locally are the RC's. The
-  local monitor checks the RC's `/health`. Storage is `memory`, so every
+- **Roles** come from **GA rbacr** (https://rbacr.nu01.com, unless
+  `.env`'s `RBACR_URL` says otherwise), the same rbacr prod uses. The
+  local web build (`scripts/flutter-web.sh`) asks it directly with the
+  user's session token, which rbacr can't verify (it can't reach the
+  local issuer), so locally the roles check fails and a signed-in user
+  sees the sign-up screen ([Sessions](sessions.md#known-limitations)).
+  The build: `scripts/dart-defines.sh` passes `.env`'s `RBACR_URL` and
+  `RBACR_SYSTEM` (default https://rbacr.nu01.com and `presence`; see
+  [Configuration](configuration.md)). The browser reaches it from
+  https://local.presence.nu01.com:8443 or http://localhost:8080 only if
+  GA rbacr's CORS lists those origins (rbacr's setting). The local auth
+  API uses the same rbacr for a linked account's shared membership and
+  the credentials' tier: `.env`'s `RBACR_URL`, `RBACR_TOKEN` (a token of
+  an rbacr root) and `RBACR_SYSTEM`, which `process-compose.yaml` passes
+  to Floci as the stack's rbacr. The hook warns when a client is set but
+  no token. **Vouchers redeemed and maintenance switched locally are GA
+  rbacr's, so they're real:** they reach production users. The local
+  monitor checks that rbacr's `/health`. Storage is `memory`, so every
   start begins with empty tables: profiles and links don't survive a
   restart (rbacr's grants do).
 - **No `/health`:** the [health check](health-check.md)

@@ -506,8 +506,7 @@ Details:
   `.env`, as the app's builds) is built in with `-X main.iotEndpoint`,
   only in AWS IoT's `<id>-ats.iot.<region>.amazonaws.com` form (another
   value, such as a local `.env`'s `ws://localhost:4566`, is left out with a
-  warning). It's the account's `iot:Data-ATS` endpoint, one for prod and
-  the RC (one AWS account): the stage tells them apart. A build without
+  warning). It's the account's `iot:Data-ATS` endpoint. A build without
   it has live sync off unless `PRESENCE_STREAMER_IOT_ENDPOINT` sets one.
 
 **The `.deb`** (`packaging/streamer/`):
@@ -564,12 +563,11 @@ runs the unit tests and `make streamer`, and uploads
 
 Every flag is also `PRESENCE_STREAMER_<NAME>` (the service reads them from
 `/etc/default/presence-streamer`): `profile`, `api`
-(https://presence.nu01.com; https://rc.presence.nu01.com for the RC),
+(https://presence.nu01.com),
 `bucket`, `s3-endpoint`, `source`, `device`, `encoder`, `width`, `height`,
 `fps`, `bitrate`, `rotation`, `chunk`, `motion-min` (5), `detection`
 (`auto`), `spool-max-mb`, `bwlimit`, `iot-endpoint` (live sync's AWS IoT
-endpoint: the build's, or `off`), `stage` (live sync's, `prod` or `rc`;
-by default `rc` when `api` is the RC's `rc.` site, else `prod`),
+endpoint: the build's, or `off`; live sync's stage is always `prod`),
 `camera-label`, `location`, `detector-threads`, `state-dir`, `blink`
 (`auto`, or `off`), `blink-every` (2m), `gopro` (`auto`, or `off`),
 `gopro-video` (`low`, or `full`), `gopro-every` (2m), `reolink`
@@ -638,7 +636,7 @@ paths (`python`, `rclone`, `ffmpeg`, `ffprobe`, `rpicam-vid`, `detector`,
   topics, a 5-byte length, a zero packet ID drop the connection), and at
   most 64 received messages buffered.
 - **Off** without an IoT endpoint (`iot-endpoint` empty or `off`), or with
-  a wrong `stage`: it says so once at start, and streams as before.
+  a wrong one: it says so once at start, and streams as before.
 
 ## Blink cameras
 

@@ -205,8 +205,8 @@
   (HTTP 400)`), or the exception's type for other failures. An
   `UnknownOperationException`, which AWS itself never answers to the SDK,
   adds "the endpoint doesn't implement it: a local AWS emulator (Floci, in
-  the local stack) has no <service>, so this works only against AWS (the
-  RC or production)".
+  the local stack) has no <service>, so this works only against AWS
+  (production)".
   `requestId` is the Lambda request ID, which finds the full error in the
   function's log (`presence: <route> failed (request <id>): <cause>:
   <exception>`). AWS's message, which names ARNs, isn't sent. Without an
@@ -356,7 +356,7 @@ deleted, and the contents live only in AWS.
 - **Locally, no Cognito:** Floci (the local AWS) has no Cognito
   Identity, so the local auth API runs `LocalCloudBackend`: made-up
   identities and credentials for Floci's bucket (see [Local
-  cloud](local-cloud.md)). Production and RC call AWS.
+  cloud](local-cloud.md)). Production calls AWS.
 
 - **No merge:** a subject whose own profile has cloud data can't be
   linked. Its data is erased with the bucket's 365 days, or it can stay

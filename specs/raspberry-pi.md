@@ -113,9 +113,8 @@ workflow's `linux-arm64` job runs `make deb` and uploads it as
   URL's host to resolve at boot. `--deny-permission-prompts` denies any
   prompt (e.g. location: set it on the map in Settings), while the managed
   policy allows the camera and microphone for `https://presence.nu01.com`
-  and `https://rc.presence.nu01.com` without asking. The policy is
-  machine-wide, so a desktop user's Chromium gets the same allowance for
-  those two origins.
+  without asking. The policy is machine-wide, so a desktop user's
+  Chromium gets the same allowance for that origin.
 - **Camera module:** `PRESENCE_LIBCAMERIFY=auto` runs Chromium under
   `libcamerify` when it's installed and no USB (`uvcvideo`) webcam is
   plugged in.

@@ -23,7 +23,7 @@ An RS256 JWT, signed by the auth stack's **KMS key** (below), valid
 
 | Claim | Value |
 |---|---|
-| `iss` | `https://<site>`: `https://presence.nu01.com` (prod), `https://rc.presence.nu01.com` (RC), from the stack's `DomainName` |
+| `iss` | `https://<site>`: `https://presence.nu01.com`, from the stack's `DomainName` |
 | `aud` | `presence` |
 | `sub` | the identity's Presence subject: `p_` and 32 hex digits of SHA-256 of `<idp>#<idp_sub>`, stable, and saying nothing of the provider's ID |
 | `idp`, `idp_sub` | the provider's issuer (`https://accounts.google.com`, `https://appleid.apple.com`) and subject |
@@ -199,8 +199,8 @@ the stage's, audience `presence`.
 - rbacr: its `RBACR_TRUSTED_ISSUERS` (built in rbacr alongside this) lists
   `[{"issuer": "https://presence.nu01.com", "jwks":
   "https://presence.nu01.com/.well-known/jwks.json",
-  "audiences": ["presence"]}]` and the RC's (both stages' rbacr list both,
-  and the former `…/api/auth` issuers, unused),
+  "audiences": ["presence"]}]` (and the former `…/api/auth` issuers,
+  unused),
   and takes `email` as the identity on its self-service routes. The APIs'
   own server-side calls to rbacr (a root's API token) are unchanged.
 - Google ID tokens are no longer accepted as bearers anywhere in Presence.
@@ -257,8 +257,7 @@ issuer), `AppleClientIds` (`APPLE_CLIENT_IDS`, default
 `AppleKeyId` and `AppleKeyParameter` (`APPLE_TEAM_ID`, as for the App
 Store build, `APPLE_SIGNIN_KEY_ID` and `APPLE_SIGNIN_KEY_PARAMETER`, a
 parameter under `/<prefix>/`; environment, `.env`, or in CI the
-repository variables of the same names, the RC's parameter being
-`APPLE_SIGNIN_KEY_PARAMETER_RC`), checks the stack's
+repository variables of the same names), checks the stack's
 `SessionIssuer` output is `https://<site>`, and passes it to the
 payments stack. Its smoke test requires the site's
 `/.well-known/openid-configuration` to name that issuer and its
@@ -269,8 +268,7 @@ payments stack. Its smoke test requires the site's
 1. An administrator deploys `presence-github-deploy` (the boundary's and
    deploy role's KMS and SSM permissions), and, for Apple's revocation,
    puts the `.p8` in SSM:
-   `aws ssm put-parameter --type SecureString --name /presence/apple-signin-key --value file://AuthKey_<KEYID>.p8`
-   (`/presence-rc/…` for the RC).
+   `aws ssm put-parameter --type SecureString --name /presence/apple-signin-key --value file://AuthKey_<KEYID>.p8`.
 2. **rbacr** with `RBACR_TRUSTED_ISSUERS` naming the stage's issuer
    (rbacr fetches the JWKS lazily, so it may go first).
 3. **Presence** (`deploy.sh`: the auth API, then payments, then the site
@@ -324,10 +322,11 @@ The local stack (Floci, [Local CDN](local-cdn.md#the-local-auth-api)):
 
 ## Known limitations
 
-- **rbacr can't verify local session tokens** (its RC can't reach the
+- **rbacr can't verify local session tokens** (GA rbacr can't reach the
   local issuer), so locally the app's own roles check (rbacr's
   `GET /api/me`) fails and a signed-in user sees the sign-up screen. Run
-  the app against the RC (`API_BASE_URL`) to try signed-in features.
+  the app against production's API (`API_BASE_URL`) to try signed-in
+  features.
 - **No absolute session lifetime:** a device that refreshes at least every
   60 days stays signed in indefinitely, until sign-out, reuse or account
   deletion.

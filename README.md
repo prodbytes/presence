@@ -12,7 +12,6 @@ can be viewed from another device.
 [![Open in Dev Containers](https://img.shields.io/static/v1?label=Dev%20Containers&message=Open&color=007ACC&logo=visualstudiocode)](https://vscode.dev/redirect?url=vscode://ms-vscode-remote.remote-containers/cloneInVolume?url=https://github.com/prodbytes/presence)
 
 - Production: **https://presence.nu01.com**
-- Release candidate: **https://rc.presence.nu01.com**
 - Run the latest release on this machine:
 
   ```sh
@@ -431,7 +430,7 @@ opening it if `devbox install` fails with HTTP 403.
 deploys into it on every start (process `4-floci`,
 [presence_floci/](presence_floci)), so sign-in, profiles and account
 linking work without an AWS account (roles, vouchers and maintenance
-mode come from rbacr's RC, which the app asks directly):
+mode come from GA rbacr, which the app asks directly):
 
 - the **auth API** ([presence_api_auth/](presence_api_auth)) as the stack
   `presence-local-auth-api`: its Lambdas (run as `presence-lambda-*`
@@ -501,19 +500,16 @@ below), then deploys the stacks in this order:
 Every IAM role these stacks create carries the stage's permissions
 boundary. It then uploads the web build, invalidates the cache and
 smoke-tests the live site; if anything fails, it prints the version that
-was live before and how to redeploy it. With `STAGE=rc` it deploys the
-release candidate's own separate copies (`presence-rc-*`). The Deploy
-workflow then deploys the install URL (`scripts/deploy-sh.sh`).
+was live before and how to redeploy it. The Deploy workflow then deploys the install URL (`scripts/deploy-sh.sh`).
 
 **One-time setup** (an administrator): deploy
 [presence_infra/github-deploy.yaml](presence_infra/github-deploy.yaml):
-the GitHub OIDC provider and roles, and per stage the deploy policies,
-the permissions boundary and the SAM artifact bucket. Then set the
-repository variables `AWS_DEPLOY_ROLE_ARN`, `AWS_DEPLOY_RC_ROLE_ARN`,
-`HOSTED_ZONE_ID` and `GOOGLE_WEB_CLIENT_ID`. Finally, add the site origins
+the GitHub OIDC provider and deploy role, the deploy policies, the
+permissions boundary and the SAM artifact bucket. Then set the
+repository variables `AWS_DEPLOY_ROLE_ARN`, `HOSTED_ZONE_ID` and `GOOGLE_WEB_CLIENT_ID`. Finally, add the site origins
 to the Google OAuth client. The exact commands are in
 [presence_infra/README.md](presence_infra/README.md). The workflows hold no
-AWS keys; they exchange GitHub's OIDC token for those roles, which trust
+AWS keys; they exchange GitHub's OIDC token for that role, which trusts
 this repository's tags in both of GitHub's subject forms
 (`repo:prodbytes/presence:…` and the immutable
 `repo:prodbytes@<owner id>/presence@<repo id>:…`).
@@ -522,16 +518,12 @@ this repository's tags in both of GitHub's subject forms
 
 | Command | Tag | Deploys to |
 |---|---|---|
-| `bash scripts/release-rc.sh` | `X.Y.Z-RC` | **https://rc.presence.nu01.com** ([Deploy RC workflow](.github/workflows/deploy-rc.yml)) |
 | `bash scripts/release-ga.sh` | `X.Y.Z-GA` | **https://presence.nu01.com** ([Deploy workflow](.github/workflows/deploy.yml)) |
 
-Every pushed `X.Y.Z-RC` tag is deployed automatically to
-https://rc.presence.nu01.com, and every pushed `X.Y.Z-GA` tag to
-production, https://presence.nu01.com, if its commit is on `main` (the
-workflows check). The scripts sign the tags. The Deploy RC workflow can
-also be run by hand, from `main`, with an optional RC tag. Both kinds of
-tag also publish the binaries through the
-[Release workflow](.github/workflows/release.yml).
+Every pushed `X.Y.Z-GA` tag is deployed automatically to production,
+https://presence.nu01.com, if its commit is on `main` (the workflow
+checks). The script signs the tag. The tag also publishes the binaries
+through the [Release workflow](.github/workflows/release.yml).
 
 To deploy into your own AWS account, run the script by hand with admin
 credentials, inside devbox. Your `.env` must have `HOSTED_ZONE_ID` set to a
@@ -541,7 +533,6 @@ The domain names are set in [presence_infra/](presence_infra).
 
 ```bash
 TAG=0.1.0-GA bash scripts/deploy.sh             # production stacks
-STAGE=rc TAG=0.1.0-RC bash scripts/deploy.sh    # release-candidate stacks
 ```
 
 ## Contributing
@@ -559,8 +550,7 @@ contribute:
 4. Open a pull request against `main`.
 
 You don't need to deploy anything yourself. GitHub Actions builds and deploys
-merged changes automatically: the next `RC` tag puts them on
-https://rc.presence.nu01.com for testing, and a `GA` tag ships them to
+merged changes automatically: the next `GA` tag ships them to
 https://presence.nu01.com.
 
 ## Learn more

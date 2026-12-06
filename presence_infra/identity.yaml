@@ -22,18 +22,18 @@ Parameters:
   UserDataStackName:
     Type: String
     Default: presence-user-data
-    Description: The user-data stack whose bucket this pool's users may use (presence-rc-user-data for RC)
+    Description: The user-data stack whose bucket this pool's users may use
   IdentityPoolName:
     Type: String
     Default: presence
-    Description: presence for prod, presence-rc for RC
+    Description: The identity pool's name (presence for prod)
   Stage:
     Type: String
     Default: prod
-    AllowedValues: [prod, rc]
+    AllowedValues: [prod]
     Description: >
-      Live sync's topics are presence/<Stage>/<identity ID>/*: prod, or rc
-      for the release candidate (the app's PRESENCE_STAGE). Also the pool's
+      Live sync's topics are presence/<Stage>/<identity ID>/*: prod, the
+      only stage (the app's and the streamer's). Also the pool's
       presence:stage tag, which scopes the deploy roles and the stage's
       permissions boundary to their own pool.
   PermissionsBoundary:
@@ -69,7 +69,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       # Kept as first deployed: changing it needs iam:UpdateRoleDescription,
-      # which the deploy roles don't have (it failed the 0.6 RC deploy).
+      # which the deploy roles don't have (it failed a 0.6 deploy).
       Description: Signed-in Presence users (Cognito identity pool, Google)
       MaxSessionDuration: 3600
       PermissionsBoundary: !If [HasPermissionsBoundary, !Ref PermissionsBoundary, !Ref AWS::NoValue]

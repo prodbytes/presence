@@ -5,7 +5,7 @@ does and doesn't meet yet. Audited 2026-10-14 against the code on `main`,
 and updated as items are fixed.
 On the App Store, Presence was submitted to App Review on 2026-10-16
 (below). On Google Play it isn't yet: the developer account awaits
-verification, and Android ships as a side-loaded APK meanwhile. RC and GA
+verification, and Android ships as a side-loaded APK meanwhile. GA
 releases make the signed store builds (an `.aab` and an App Store `.ipa`)
 ([Store signing](release.md#store-signing)).
 
@@ -49,16 +49,15 @@ releases make the signed store builds (an `.aab` and an App Store `.ipa`)
   capability (the App Store profile includes it), and account deletion
   revokes the Apple tokens with the Sign in with Apple key `YUVZ8W59A4`
   (primary App ID `com.nu01.presence`), kept in the private credentials
-  repo and in SSM at `/presence/apple-signin-key` and
-  `/presence-rc/apple-signin-key` ([Sessions](sessions.md#sign-in-with-apples-revocation)).
+  repo and in SSM at `/presence/apple-signin-key` ([Sessions](sessions.md#sign-in-with-apples-revocation)).
   The review notes tell the reviewer to sign in with any Apple ID.
 - **Signing and upload: set up (2026-10-15).** The team (`LMX88986F3`)
   is a paid Apple Developer Program member, and the release workflow's
   secrets are all set: the Apple Distribution certificate, the App Store
   profile (with Sign in with Apple) and the App Store Connect API key
   ([Store signing](release.md#app-store-ios)); the files are kept in the
-  private credentials repo. RC and GA builds are signed and uploaded to
-  App Store Connect.
+  private credentials repo. GA builds are signed and uploaded to App
+  Store Connect.
 - **The app record:** "PresenceCam" (Apple ID `6823219680`, SKU
   `presence`, bundle ID `com.nu01.presence`, English (U.S.)), since
   "Presence" is taken in the App Store. The name under the icon stays
@@ -83,7 +82,7 @@ releases make the signed store builds (an `.aab` and an App Store `.ipa`)
 - **Upload key: made (2026-10-16).** The upload key is in the private
   credentials repo (`env.local/android/`), SHA-1
   `A3:AC:95:CD:30:67:EE:E7:46:29:A2:20:99:05:CF:D6:B5:A7:80:D9`, and the
-  `ANDROID_UPLOAD_KEY*` secrets are set, so RC and GA releases build a
+  `ANDROID_UPLOAD_KEY*` secrets are set, so GA releases build a
   signed `.aab`. Still to do once the account is verified: create the
   app, turn on Play App Signing and upload the first `.aab` ([Store
   signing](release.md#google-play-android)). The `assetlinks.json` for

@@ -1,14 +1,13 @@
 # presence_infra
 
-The production (and release-candidate) infrastructure, as CloudFormation
-templates.
+The production infrastructure, as CloudFormation templates.
 
 | Template | Stack | Holds |
 |---|---|---|
 | [site.yaml](site.yaml) | `presence-web` | https://presence.nu01.com: the ACM certificate (DNS-validated in the `nu01.com` zone), a private S3 bucket, a CloudFront distribution with its response headers policies (CSP, Permissions-Policy), the Route 53 A/AAAA aliases (`/health` is monitored by the central `nu01-monitor` stack, nu01 repo) |
 | [user-data.yaml](user-data.yaml) | `presence-user-data` | The bucket for users' clips and events: private, encrypted, versioned, S3 Intelligent-Tiering, with CORS for the app's origins |
 | [identity.yaml](identity.yaml) | `presence-identity` | The Cognito identity pool (Google sign-in only) and the role that lets each signed-in user read and write their own `<identityId>/` prefix, and use live sync on their own MQTT topics (`presence/<stage>/<identityId>/*`), with the `presence-live-sync` IoT policy the auth API attaches to each identity. See [specs/cloud-sync.md](../specs/cloud-sync.md) and [specs/live-sync.md](../specs/live-sync.md) |
-| [github-deploy.yaml](github-deploy.yaml) | `presence-github-deploy` | The GitHub OIDC identity provider, the `presence-github-deploy` role (Deploy workflow, `*GA` tags) and the `presence-github-deploy-rc` role (Deploy RC workflow: `*RC*` tags and manual runs from `main`); per stage, from one `Fn::ForEach` definition: the deploy policies, the permissions boundary of every role the stage's stacks create (`<prefix>-app-boundary`), and the SAM artifact bucket (`<prefix>-sam-artifacts-<account>`) |
+| [github-deploy.yaml](github-deploy.yaml) | `presence-github-deploy` | The GitHub OIDC identity provider, the `presence-github-deploy` role (Deploy workflow, `*GA` tags); per stage (prod, the only one), from one `Fn::ForEach` definition: the deploy policies, the permissions boundary of every role the stage's stacks create (`<prefix>-app-boundary`), and the SAM artifact bucket (`<prefix>-sam-artifacts-<account>`) |
 
 The install URL, https://sh.presence.nu01.com, is its own component:
 [presence_sh/](../presence_sh) (stack `presence-sh`, deployed by
@@ -16,11 +15,7 @@ The install URL, https://sh.presence.nu01.com, is its own component:
 
 `scripts/deploy.sh` deploys every stack except `presence-github-deploy`, in
 this order: `presence-user-data`, `presence-identity`, the auth API
-(`presence-auth-api`, SAM), then `presence-web`. With `STAGE=rc` it deploys the
-release candidate's own copies (`presence-rc-user-data`,
-`presence-rc-identity`, `presence-rc-auth-api` and `presence-rc-web`) for
-https://rc.presence.nu01.com; `*RC*` tags do that through
-[deploy-rc.yml](../.github/workflows/deploy-rc.yml).
+(`presence-auth-api`, SAM), then `presence-web`.
 
 ## The distribution
 
@@ -81,38 +76,36 @@ devbox): `TAG=0.1.<Z>-GA bash scripts/deploy.sh`.
      --tags project=presence tenancy=shared   # HostedZoneId: from the private .env
    ```
 
-   The prod role trusts only tokens for `*GA` tags, the RC role `*RC*`
-   tags and `main`, each in both subject forms:
+   The deploy role trusts only tokens for `*GA` tags, in both subject
+   forms:
    `repo:prodbytes/presence:ref:…` and the immutable
    `repo:prodbytes@288014477/presence@1387180019:ref:…`
    (`GitHubImmutableRepository`; the repository uses immutable OIDC
-   subject claims). Each stage's permissions cover its own `<prefix>-*`
+   subject claims). The stage's permissions cover its own `<prefix>-*`
    stacks, buckets, functions, tables, IoT policies, alarms and topics;
    its `<prefix>-*` IAM roles only with its permissions boundary on them
    (passed only to Lambda and Cognito); CloudFront distributions, ACM
    certificates and Cognito identity pools only with its `presence:stage`
    tag; and DNS records only under its domain. See
    [specs/deploy.md](../specs/deploy.md#github-access) for the details and
-   what can't be separated by stage in one account. Run the same command
+   what they can't scope. Run the same command
    again whenever `github-deploy.yaml` changes, before the next deploy.
 
    Every stack carries the cost-allocation tags `project=presence` and
-   `tenancy` (`GA`, `RC`, or `shared` for this one); the deploy roles may
+   `tenancy` (`GA`, or `shared` for this one); the deploy role may
    add them to the stage's tagged resources.
 
    Resources created before the `presence:stage` tags existed need them
    once, before the stack is updated:
-   `bash scripts/tag-stage-resources.sh prod` and `… rc` (admin
+   `bash scripts/tag-stage-resources.sh prod` (admin
    credentials; `DRY_RUN=1` lists what it would tag).
 
 2. Set the repository variable to the stack's `DeployRoleArn` output:
 
    ```bash
    gh variable set AWS_DEPLOY_ROLE_ARN --body "<DeployRoleArn>"
-   gh variable set AWS_DEPLOY_RC_ROLE_ARN --body "<RcDeployRoleArn>"
    gh variable set HOSTED_ZONE_ID --body "<the zone ID, HOSTED_ZONE_ID in the private .env>"
    ```
 
-3. In the Google Cloud Console, add `https://presence.nu01.com` and
-   `https://rc.presence.nu01.com` to the web OAuth client's **Authorized
-   JavaScript origins**.
+3. In the Google Cloud Console, add `https://presence.nu01.com` to the web
+   OAuth client's **Authorized JavaScript origins**.

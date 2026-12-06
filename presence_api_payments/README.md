@@ -42,8 +42,7 @@ distribution (see [specs/payments-api.md](../specs/payments-api.md)).
 It never sees a Stripe payment: the links are Stripe's checkout pages, and
 rbacr syncs the Stripe account's subscriptions into the `premium` role.
 
-- **Its own stack per stage:** `presence-payments` and
-  `presence-rc-payments`, deployed by [scripts/deploy.sh](../scripts/deploy.sh)
+- **Its own stack:** `presence-payments`, deployed by [scripts/deploy.sh](../scripts/deploy.sh)
   with `STRIPE_MONTHLY_LINK` and `STRIPE_YEARLY_LINK` as the defaults and
   the auth API's rbacr URL and token.
 - **The table** (`PaymentsTable`, kept on stack deletion, point-in-time
@@ -52,7 +51,7 @@ rbacr syncs the Stripe account's subscriptions into the `premium` role.
 - **Store purchases** need `RBACR_GRANT_TOKEN` (an rbacr root's token),
   and for Google Play `GOOGLE_PLAY_SECRET` (a Secrets Manager secret under
   the stage's prefix); `STORE_ALLOW_SANDBOX` takes sandbox and test
-  purchases (the RC's default).
+  purchases (off by default; on while a build is in App Review).
 - **Not in the local stack** (Floci): the app falls back to nu01.com when
   the API doesn't answer.
 

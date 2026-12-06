@@ -17,10 +17,10 @@ _spec.loader.exec_module(report)
 class DeviceStatsTest(unittest.TestCase):
     def test_devices_counted_once_with_their_profiles(self):
         stats = report.device_stats(
-            {"prod": [["a"], ["a", "b"], [], ["c", "c"]], "rc": [["a"]]}
+            {"prod": [["a"], ["a", "b"], [], ["c", "c"], ["d"]]}
         )
         self.assertEqual(stats["profiles"], 5)
-        # prod a (2 profiles), prod b (1), prod c (1, listed twice), rc a (1).
+        # a (2 profiles), b (1), c (1, listed twice), d (1).
         self.assertEqual(stats["devices"], 4)
         self.assertAlmostEqual(stats["mean"], 1.25)
         self.assertAlmostEqual(stats["stdev"], 0.4330127)
@@ -45,7 +45,8 @@ class CostTest(unittest.TestCase):
 
     def test_stage_of(self):
         self.assertEqual(report.stage_of("GA", "AWS Lambda"), "GA")
-        self.assertEqual(report.stage_of("RC", "Amazon Route 53"), "RC")
+        # Another tenancy value on a Presence resource: shared.
+        self.assertEqual(report.stage_of("old", "Amazon Route 53"), report.BOTH)
         self.assertEqual(report.stage_of("shared", "Amazon S3"), report.BOTH)
         self.assertEqual(report.stage_of("", "AWS IoT"), report.BOTH)
         # Untagged, not a service only Presence uses: another project's.
@@ -57,22 +58,21 @@ class CostTest(unittest.TestCase):
             {
                 ("GA", "Amazon Simple Storage Service"): 3.0,
                 ("GA", "AWS Key Management Service"): 1.0,
-                ("RC", "AWS Lambda"): 1.0,
+                ("old", "AWS Lambda"): 1.0,
                 ("", "AWS IoT"): 2.0,
                 ("shared", "Amazon Simple Storage Service"): 2.0,
                 ("", "Amazon Route 53"): 9.0,
             },
             days=30,
-            devices={"GA": 3, "RC": 1},
+            devices={"GA": 4},
         )
         k = report.MONTH_DAYS / 30
-        ga, rc, both = (cost["stages"][c] for c in ("GA", "RC", report.BOTH))
+        ga, both = (cost["stages"][c] for c in ("GA", report.BOTH))
         self.assertAlmostEqual(ga["per_device"], 3.0 * k)
         self.assertAlmostEqual(ga["fixed"], 1.0 * k)
-        self.assertAlmostEqual(both["per_device"], 4.0 * k)
-        # Each stage's own, with its share of both stages' (3 of 4 devices).
-        self.assertAlmostEqual(ga["per_device_each"], (3.0 + 4.0 * 0.75) / 3 * k)
-        self.assertAlmostEqual(rc["per_device_each"], (1.0 + 4.0 * 0.25) / 1 * k)
+        self.assertAlmostEqual(both["per_device"], 5.0 * k)
+        # The stage's own, with its share of the shared ones (all 4 devices).
+        self.assertAlmostEqual(ga["per_device_each"], (3.0 + 5.0) / 4 * k)
         self.assertAlmostEqual(cost["per_device_each"], 8.0 / 4 * k)
         self.assertAlmostEqual(cost["total"], 9.0 * k)
         self.assertAlmostEqual(cost["all_in_each"], 9.0 / 4 * k)
@@ -93,11 +93,11 @@ class CostTest(unittest.TestCase):
 class RenderTest(unittest.TestCase):
     def test_tiles_tables_and_escaping(self):
         stats = report.device_stats({"prod": [["a"], ["a", "b"]]})
-        stage_stats = {"GA": stats, "RC": report.device_stats({"rc": []})}
+        stage_stats = {"GA": stats}
         cost = report.monthly_costs(
             {("GA", "<b>Service</b>"): 1.0, ("", "AWS IoT"): 2.0},
             30,
-            {"GA": 2, "RC": 0},
+            {"GA": 2},
         )
         page = report.render(
             stats,
@@ -110,7 +110,7 @@ class RenderTest(unittest.TestCase):
         self.assertIn("&lt;b&gt;Service&lt;/b&gt;", page)
         self.assertNotIn("<b>Service</b>", page)
         self.assertIn("Costs from 2026-09-14 to 2026-10-13", page)
-        self.assertIn("<th>Both stages</th>", page)
+        self.assertIn("<th>Shared</th>", page)
         self.assertNotIn('class="warn"', page)
 
     def test_warns_without_tags(self):

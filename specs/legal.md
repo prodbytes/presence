@@ -3,8 +3,8 @@
 The site serves Presence's **Privacy Policy** at **`/privacy`**, its
 **Terms of Service** at **`/tos`** and how to **delete an account** at
 **`/delete-account`** (https://presence.nu01.com/privacy,
-https://presence.nu01.com/tos, https://presence.nu01.com/delete-account,
-and the RC's), as static pages of the [site index](site-index.md) module:
+https://presence.nu01.com/tos and https://presence.nu01.com/delete-account),
+as static pages of the [site index](site-index.md) module:
 
 - [presence_index/site/privacy/index.html](../presence_index/site/privacy/index.html),
   [site/tos/index.html](../presence_index/site/tos/index.html) and

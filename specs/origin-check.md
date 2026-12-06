@@ -6,7 +6,7 @@ request it sends them, and each API function refuses a request without it.
 It's the APIs' version of the site bucket's origin access control: the
 secret never leaves AWS, and no client holds it, so the app (web,
 Android, desktop) and presence-streamer need nothing new. They already
-call `https://presence.nu01.com/api/...` (or the RC site).
+call `https://presence.nu01.com/api/...`.
 
 ## What it does and doesn't stop
 
@@ -41,7 +41,7 @@ call `https://presence.nu01.com/api/...` (or the RC site).
 - **The secret** (`scripts/deploy.sh`): `ORIGIN_SECRET` from the
   environment or `.env` (32 or more of letters, digits, `_` and `-`), or
   else derived: the HMAC-SHA256 of `presence-origin-<stage>` keyed with
-  `RBACR_TOKEN`, so prod and RC differ and CI needs no other secret. It's
+  `RBACR_TOKEN`, so CI needs no other secret. It's
   never logged nor stored outside the stacks' parameters, the functions'
   configuration and the distribution's.
 
@@ -55,8 +55,8 @@ requests the site doesn't sign yet:
   `true`; otherwise they get it empty.
 - So the **first deploy** with this has the site start sending it, and
   the APIs keep answering everyone; **from the next deploy**, the APIs
-  enforce it. Two releases (RC and GA each) turn it on, with no moment
-  where the site is refused.
+  enforce it. Two releases turn it on, with no moment where the site is
+  refused.
 - Once enforced, the **smoke test** also requires the auth API's host
   (`/api/auth/anonymous`) and the health check's (`/health`) to answer
   **403** when called directly. The site's own checks passing shows it

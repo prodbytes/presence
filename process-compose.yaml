@@ -52,7 +52,7 @@ processes:
     # GOOGLE_WEB_CLIENT_ID from .env for its JWT authorizer, and the local
     # cloud's bucket (Floci's, made by 03-local-cloud.sh) and a placeholder
     # pool: the local auth API gives credentials itself (LOCAL_CLOUD).
-    command: bash scripts/local-certs.sh && bash scripts/build-auth-api.sh && GOOGLE_WEB_CLIENT_ID="$(sed -n 's/^GOOGLE_WEB_CLIENT_ID=//p' .env 2>/dev/null | tail -1)" COGNITO_IDENTITY_POOL_ID=local USER_DATA_BUCKET=presence-local-user-data RBACR_URL="$(sed -n 's/^RBACR_RC_URL=//p' .env 2>/dev/null | tail -1)" RBACR_TOKEN="$(sed -n 's/^RBACR_RC_TOKEN=//p' .env 2>/dev/null | tail -1)" RBACR_SYSTEM="$(sed -n 's/^RBACR_RC_SYSTEM=//p' .env 2>/dev/null | tail -1)" docker compose -f presence_floci/compose.yaml up floci
+    command: bash scripts/local-certs.sh && bash scripts/build-auth-api.sh && GOOGLE_WEB_CLIENT_ID="$(sed -n 's/^GOOGLE_WEB_CLIENT_ID=//p' .env 2>/dev/null | tail -1)" COGNITO_IDENTITY_POOL_ID=local USER_DATA_BUCKET=presence-local-user-data RBACR_URL="$(sed -n 's/^RBACR_URL=//p' .env 2>/dev/null | tail -1)" RBACR_TOKEN="$(sed -n 's/^RBACR_TOKEN=//p' .env 2>/dev/null | tail -1)" RBACR_SYSTEM="$(sed -n 's/^RBACR_SYSTEM=//p' .env 2>/dev/null | tail -1)" docker compose -f presence_floci/compose.yaml up floci
     environment:
       - FLOCI_HTTPS_PORT=${FLOCI_HTTPS_PORT:-8443}
     shutdown:

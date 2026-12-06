@@ -33,14 +33,10 @@ install script](install-script.md#streamer):
   `scripts/deploy.sh` on every `*GA` tag, with the `presence-github-deploy`
   role: its `presence-*` stack, bucket and function names cover it, its
   records are under `*.presence.nu01.com`, and its distribution and
-  certificate are tagged `prod`. The RC role can't change its stack, bucket,
-  distribution or certificate (its origin access control is another
-  matter: see [Stage separation](deploy.md#stage-separation)).
+  certificate are tagged `prod`.
 
 ## Known limitations
 
 - The scripts change only on a GA deploy (or a hand-run
   `scripts/deploy-sh.sh`), so a merge to `main` isn't live until then; the
   raw GitHub URLs on `main` are always current.
-- There's no RC copy: release candidates share the GA script (run one with
-  `PRESENCE_TAG=<rc tag>`).

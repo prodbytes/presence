@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  presence_api_payments (stacks presence-payments and presence-rc-payments):
+  presence_api_payments (stack presence-payments):
   the Stripe Payment Links a free member upgrades to Premium with, monthly
   and yearly. GET /api/payments/links answers them to any signed-in user;
   PUT /api/payments/links saves them, for admins only (admin in rbacr's
@@ -69,12 +69,12 @@ Parameters:
   GooglePlaySecretName:
     Type: String
     Default: ''
-    AllowedPattern: '((presence|presence-rc)/[A-Za-z0-9/_+=.@-]{1,200})?'
+    AllowedPattern: '(presence/[A-Za-z0-9/_+=.@-]{1,200})?'
     Description: >
       The Secrets Manager secret (name) holding the Google Cloud service
       account's JSON key file that may read and acknowledge Presence's
-      Google Play subscriptions, under the stage's prefix (presence/... or
-      presence-rc/...), which the permissions boundary allows. Empty:
+      Google Play subscriptions, under the stage's prefix (presence/...),
+      which the permissions boundary allows. Empty:
       Google Play purchases are off.
   StoreAllowSandbox:
     Type: String
@@ -82,8 +82,8 @@ Parameters:
     AllowedValues: ['true', 'false']
     Description: >
       true: App Store sandbox purchases (TestFlight, App Review) and Google
-      Play test purchases (license testers) count, which cost nothing. The
-      RC's default; GA's only while a build is in App Review.
+      Play test purchases (license testers) count, which cost nothing. Only
+      while a build is in App Review.
   OriginSecret:
     Type: String
     NoEcho: true

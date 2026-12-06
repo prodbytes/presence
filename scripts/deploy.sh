@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Deploys Presence to production, https://presence.nu01.com, or with
-# STAGE=rc to the release-candidate site, https://rc.presence.nu01.com
-# (its own stacks, presence-rc-*, and its own bucket and identity pool):
+# Deploys Presence to production, https://presence.nu01.com (stage prod,
+# stacks presence-*), the only stage:
 #   1. deploys the user data stacks (presence_infra/user-data.yaml: the
 #      bucket; presence_infra/identity.yaml: the Cognito identity pool and
 #      live sync's IoT policy), and looks up the account's AWS IoT data
@@ -10,16 +9,16 @@
 #      with the pool, bucket and IoT endpoint from step 1 and rbacr's URL
 #      and system (the app asks rbacr for its roles itself)
 #   3. deploys the auth API (sam build + sam deploy: presence_api_auth, stack
-#      presence-auth-api / presence-rc-auth-api: also the Presence session
+#      presence-auth-api: also the Presence session
 #      issuer, https://<site>, whose tokens every API accepts; its
 #      /.well-known/ documents are copied to the site) and
 #      its health check
-#      (presence_health, stack presence-health / presence-rc-health: GET
+#      (presence_health, stack presence-health: GET
 #      /health, which imports the auth API's table exports): an existing
 #      health stack first, so it lets go of exports the auth API drops; a
 #      new stage's after, once the exports it imports exist; and the
-#      payments API (presence_api_payments, stack presence-payments /
-#      presence-rc-payments: the Stripe Payment Links, /api/payments/*,
+#      payments API (presence_api_payments, stack presence-payments: the
+#      Stripe Payment Links, /api/payments/*,
 #      whose authorizer trusts the auth API's session issuer)
 #   4. deploys the site (CloudFormation presence_infra/site.yaml:
 #      presence-web: certificate, bucket, CloudFront, DNS; /health is
@@ -49,17 +48,15 @@
 # come from the presence-github-deploy stack
 # (presence_infra/github-deploy.yaml), which must be deployed first. Every
 # stack carries the cost-allocation tags project=presence and tenancy=GA
-# (tenancy=RC for the RC), which CloudFormation copies to its resources. If
+# which CloudFormation copies to its resources. If
 # the deploy fails, it prints the version that was live before and how to
 # put it back.
 #
-# Run by .github/workflows/deploy.yml on *GA tags (deploy-rc.yml on *RC*
-# tags, STAGE=rc), or by hand with admin credentials. Settings, from the
-# environment:
+# Run by .github/workflows/deploy.yml on *GA tags, or by hand with admin
+# credentials. Settings, from the environment:
 #   TAG          the release tag, X.Y.Z-GA: its X.Y must match the version
 #                files and its Z becomes the build's Z (default: none, so Z
 #                is the current time)
-#   STAGE        prod (default) or rc
 #   AWS_REGION   default us-east-1 (CloudFront certificates live there)
 #   SKIP_BUILD   1 to deploy an existing presence_app/build/web
 #   GOOGLE_WEB_CLIENT_ID  the web OAuth client the identity pool trusts
@@ -105,36 +102,27 @@
 #                .env; the RBACR_GRANT_TOKEN secret in CI). Unset: store
 #                purchases are off (the verify route answers 503).
 #   GOOGLE_PLAY_SECRET  the Secrets Manager secret (name, under the stage's
-#                prefix: presence/... or presence-rc/...) with the Google
+#                prefix: presence/...) with the Google
 #                service account's key file for Google Play purchases
 #                (also .env). Unset: Google Play purchases are off.
 #   STORE_ALLOW_SANDBOX  true or false: App Store sandbox and Google Play
-#                test purchases count (default: true for rc, false for
-#                prod; set true on prod while a build is in App Review)
+#                test purchases count (default false; set true while a
+#                build is in App Review)
 # Needs the AWS CLI, the SAM CLI, JDK 25, Maven and Flutter (all in devbox).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export AWS_REGION="${AWS_REGION:-us-east-1}"
 export AWS_DEFAULT_REGION="$AWS_REGION"
-STAGE="${STAGE:-prod}"
-case "$STAGE" in
-  prod)
-    stack_prefix=presence
-    tenancy=GA
-    DOMAIN=presence.nu01.com
-    # Local development syncs with the prod bucket (see specs/cloud-sync.md
-    # and specs/deploy.md: a separate dev bucket is recommended).
-    ORIGINS="https://$DOMAIN,https://local.presence.nu01.com:8443,http://localhost:8080"
-    ;;
-  rc)
-    stack_prefix=presence-rc
-    tenancy=RC
-    DOMAIN=rc.presence.nu01.com
-    ORIGINS="https://$DOMAIN"
-    ;;
-  *) echo "error: STAGE must be prod or rc (got '$STAGE')" >&2; exit 2 ;;
-esac
+# The only stage: its name goes to the stacks (Stage) and the origin
+# secret's derivation.
+STAGE=prod
+stack_prefix=presence
+tenancy=GA
+DOMAIN=presence.nu01.com
+# Local development syncs with the prod bucket (see specs/cloud-sync.md
+# and specs/deploy.md: a separate dev bucket is recommended).
+ORIGINS="https://$DOMAIN,https://local.presence.nu01.com:8443,http://localhost:8080"
 SITE_STACK=$stack_prefix-web
 AUTH_STACK=$stack_prefix-auth-api
 HEALTH_STACK=$stack_prefix-health
@@ -172,8 +160,7 @@ echo "    live before: ${previous:-unknown}"
 on_exit() {
   local status=$?
   [[ $status -eq 0 ]] && return
-  local kind=GA workflow=deploy.yml prefix=""
-  if [[ "$STAGE" == rc ]]; then kind=RC workflow=deploy-rc.yml prefix="STAGE=rc "; fi
+  local kind=GA workflow=deploy.yml
   local now
   now="$(curl -fsS --max-time 20 "https://$DOMAIN/app/version.json?failed=$BUILD_NUMBER" 2>/dev/null \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null)" || now=""
@@ -187,13 +174,9 @@ on_exit() {
       tag="$(git tag --list "$previous-$kind*" 2>/dev/null | tail -1)"
       tag="${tag:-$previous-$kind}"
       echo "  to put $previous back, re-run the $workflow workflow for its tag:"
-      if [[ "$STAGE" == rc ]]; then
-        echo "    gh workflow run $workflow -f tag=$tag"
-      else
-        echo "    gh run list --workflow $workflow --branch $tag   # then: gh run rerun <id>"
-      fi
+      echo "    gh run list --workflow $workflow --branch $tag   # then: gh run rerun <id>"
       echo "  or by hand, with admin credentials:"
-      echo "    git checkout $tag && ${prefix}TAG=$tag bash scripts/deploy.sh"
+      echo "    git checkout $tag && TAG=$tag bash scripts/deploy.sh"
     fi
   } >&2
 }
@@ -283,8 +266,8 @@ if [[ ! "$RBACR_TOKEN" =~ ^[A-Za-z0-9_-]+$ || ! "$RBACR_URL" =~ ^https://[A-Za-z
   echo "error: RBACR_TOKEN must be a token, RBACR_URL an https origin and RBACR_SYSTEM an rbacr system ID" >&2
   exit 1
 fi
-# Prod's roles are GA rbacr's, never the RC's (local development's).
-if [[ "$STAGE" == prod && "$RBACR_URL" != https://rbacr.nu01.com ]]; then
+# Prod's roles are GA rbacr's, never another rbacr's.
+if [[ "$RBACR_URL" != https://rbacr.nu01.com ]]; then
   echo "error: prod uses GA rbacr (https://rbacr.nu01.com), not $RBACR_URL" >&2
   exit 1
 fi
@@ -331,9 +314,7 @@ for name in RBACR_GRANT_TOKEN GOOGLE_PLAY_SECRET STORE_ALLOW_SANDBOX; do
 done
 RBACR_GRANT_TOKEN="${RBACR_GRANT_TOKEN:-}"
 GOOGLE_PLAY_SECRET="${GOOGLE_PLAY_SECRET:-}"
-if [[ -z "${STORE_ALLOW_SANDBOX:-}" ]]; then
-  if [[ "$STAGE" == rc ]]; then STORE_ALLOW_SANDBOX=true; else STORE_ALLOW_SANDBOX=false; fi
-fi
+STORE_ALLOW_SANDBOX="${STORE_ALLOW_SANDBOX:-false}"
 if [[ -n "$RBACR_GRANT_TOKEN" && ! "$RBACR_GRANT_TOKEN" =~ ^[A-Za-z0-9_-]+$ ]]; then
   echo "error: RBACR_GRANT_TOKEN must be an rbacr API token" >&2
   exit 1
@@ -424,30 +405,7 @@ fi
 export RBACR_URL RBACR_SYSTEM
 if [[ "${SKIP_BUILD:-}" != 1 ]]; then
   echo "==> building the web app for /app/"
-  WEB_BASE_HREF=/app/ PRESENCE_STAGE="$STAGE" bash scripts/make.sh web
-fi
-# The RC's own icons (a huge "RC" on red), so its tabs never pass for
-# production's: presence_app/web_rc/ over the build's favicon and icons.
-# Its title too, before the app sets it (AppVersion.title).
-if [[ "$STAGE" == rc ]]; then
-  cp -R presence_app/web_rc/. presence_app/build/web/
-  python3 - <<'PY'
-import json
-web = "presence_app/build/web"
-with open(f"{web}/index.html", encoding="utf-8") as f:
-    html = f.read()
-html = html.replace("<title>Presence</title>", "<title>🧪 Presence RC</title>")
-with open(f"{web}/index.html", "w", encoding="utf-8") as f:
-    f.write(html)
-with open(f"{web}/manifest.json", encoding="utf-8") as f:
-    manifest = json.load(f)
-manifest["name"] = "🧪 Presence RC"
-manifest["short_name"] = "Presence RC"
-with open(f"{web}/manifest.json", "w", encoding="utf-8") as f:
-    json.dump(manifest, f, ensure_ascii=False, indent=4)
-PY
-  grep -q '<title>🧪 Presence RC</title>' presence_app/build/web/index.html
-  echo "    RC icons and title in place"
+  WEB_BASE_HREF=/app/ bash scripts/make.sh web
 fi
 test -f presence_app/build/web/index.html
 built="$(python3 -c 'import json; print(json.load(open("presence_app/build/web/version.json"))["version"])')"

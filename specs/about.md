@@ -30,8 +30,7 @@ There's no About button or screen any more, and no call to become a member.
   platform.
 - **Where they point:** the same site as the app's API
   (`ApiConfig.baseUrl`, `LegalPages`): the page's own origin on web, and
-  on Android and iOS `API_BASE_URL` (the RC's site in RC builds) or
-  https://presence.nu01.com.
+  on Android and iOS `API_BASE_URL` or https://presence.nu01.com.
 - Tests: `about_test.dart` (the paragraph after Sign out at 320 wide,
   with no membership pitch; the link opening, or copied when it can't;
   the legal links in the account sheet, on the consent screen at 360 ×
