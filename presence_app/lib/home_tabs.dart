@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 
 import 'l10n/l10n.dart';
@@ -77,21 +78,44 @@ enum HomeTab {
       })
         tab,
   ];
+
+  /// The tab the app opens on, with access: Events (monitoring) in a
+  /// desktop browser, where the app is mostly watched; the camera on a
+  /// phone or tablet (the Android and iOS apps, and a browser on one),
+  /// which is mostly a camera.
+  static HomeTab startFor({
+    required bool isWeb,
+    required TargetPlatform platform,
+  }) {
+    final mobile =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    return isWeb && !mobile ? HomeTab.monitoring : HomeTab.camera;
+  }
+
+  /// [startFor] where the app is running.
+  static HomeTab get platformStart =>
+      startFor(isWeb: kIsWeb, platform: defaultTargetPlatform);
 }
 
 /// The home screen's tabs: which show ([tabs]), the [controller] the
-/// navigation bar and its pages share, and the tab remembered across refreshes
-/// ([TabMemory]), opened once there's access ([restore]).
+/// navigation bar and its pages share, and the tab to open once there's
+/// access ([restore]): the one remembered across refreshes ([TabMemory]),
+/// else the [start] tab.
 class HomeTabs {
   HomeTabs({
     required this.vsync,
     required this.memory,
     required List<HomeTab> shown,
     required this.onChanged,
+    this.start = HomeTab.camera,
   }) {
     controller = _newController(shown, HomeTab.camera);
-    _restoreTab = HomeTab.values.asNameMap()[memory.read()];
+    _restoreTab = HomeTab.values.asNameMap()[memory.read()] ?? start;
   }
+
+  /// The tab opened with nothing remembered ([HomeTab.platformStart] in
+  /// the app).
+  final HomeTab start;
 
   final TickerProvider vsync;
 
@@ -109,7 +133,8 @@ class HomeTabs {
   /// its pages always match the controller's length.
   late List<HomeTab> tabs;
 
-  /// The tab open before a refresh, until it can show ([restore]).
+  /// The tab to open (the one open before a refresh, else [start]), until
+  /// it can show ([restore]).
   HomeTab? _restoreTab;
 
   /// The open tab.
@@ -164,8 +189,8 @@ class HomeTabs {
     return true;
   }
 
-  /// Opens the tab remembered from before a refresh, once [hasAccess]
-  /// (access is known only once the roles load).
+  /// Opens the tab remembered from before a refresh, or else the [start]
+  /// tab, once [hasAccess] (access is known only once the roles load).
   void restore({required bool hasAccess}) {
     final tab = _restoreTab;
     if (tab == null || !hasAccess) return;
