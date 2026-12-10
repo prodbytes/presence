@@ -7642,6 +7642,18 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        [Camera screen](camera.md), [Sign-in](sign-in.md),
        [Hiding a device](device-hiding.md),
        [Data formats](data-formats.md).
+519. **Stream credentials: a streamer with four cameras was refused.** (2026-12-10)
+     - Asked: check the leading streamer (a Pi 4) is reachable and make
+       it work. Found: its `POST /api/auth/stream/credentials` got HTTP
+       400 since it had four cameras (three Blink, one USB): the route
+       read at most 129 characters of the body, room for the profile
+       and the device but not for the cameras after them, so it
+       uploaded nothing while its (short) lease kept it the leader.
+     - Changed: the stream credentials and the stream lease read a body
+       as long as a profile ID, the device and 16 cameras at their
+       longest (`ProfileHandler.MAX_STREAM_BODY`). `ProfileTest` asks
+       with 16 cameras of 64-character IDs.
+     - Specs: [Streamer](streamer.md), [Auth API](auth-api.md).
 520. **Streamer: work without a camera.** (2026-12-10)
      - Asked: make the leading streamer (a Pi 4 whose USB camera is
        gone) work even without a camera; for now it only gathers the

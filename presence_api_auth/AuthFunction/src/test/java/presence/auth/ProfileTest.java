@@ -283,6 +283,15 @@ class ProfileTest {
         assertTrue(response.getBody().contains(
                 "\"devices\":[\"calm_quiet_otter\",\"brave_little_lamp\",\"swift_gentle_fox\"]"),
                 response.getBody());
+        // As many cameras as a streamer may have, their IDs as long as IDs
+        // get: the body is read whole (the lease's too, which ignores them).
+        var full = new StringBuilder("profile_1 calm_quiet_otter");
+        for (var i = 0; i < ProfileHandler.MAX_STREAMED_DEVICES; i++) {
+            full.append(" camera_").append("x".repeat(ProfileHandler.MAX_DEVICE_ID - 9)).append('_')
+                    .append((char) ('a' + i));
+        }
+        assertEquals(200, profiles.handleRequest(streamerCall(key, full.toString()), null).getStatusCode());
+        assertEquals(200, profiles.handleRequest(leaseCall(key, full.toString()), null).getStatusCode());
         // Bad camera IDs, or too many: refused, nothing added.
         assertEquals(400, profiles.handleRequest(
                 streamerCall(key, "profile_1 calm_quiet_otter Not/A/Device"), null).getStatusCode());

@@ -86,7 +86,8 @@ them while the health stack imports them. The API's routes:
   profile's stream credentials, get 403; so does a streamer past the
   plan's device limit ([Plans](premium.md#devices)). Only the profile's
   leading streamer gets credentials; another gets 409 (`"reason":
-  "notLeader"`).
+  "notLeader"`). The body names the profile, the device and up to 16
+  cameras; one that isn't that (or is longer than they can be) gets 400.
 - **`POST /api/auth/stream/lease`** (no authorizer, the stream key) and
   **`POST /api/auth/profile/stream-lease`** (a member's session, premium):
   a streamer asks for or renews the profile's leadership; a leader silent

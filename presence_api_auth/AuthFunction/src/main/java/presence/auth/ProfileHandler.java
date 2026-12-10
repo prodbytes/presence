@@ -320,6 +320,15 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
     /** The longest device ID taken. */
     static final int MAX_DEVICE_ID = 64;
 
+    /** The longest profile ID taken ({@link #PROFILE_ID}). */
+    static final int MAX_PROFILE_ID = 100;
+
+    /**
+     * The longest body a streamer sends: its profile, its device and every
+     * camera it may stream for, a space between them.
+     */
+    static final int MAX_STREAM_BODY = MAX_PROFILE_ID + (1 + MAX_STREAMED_DEVICES) * (MAX_DEVICE_ID + 1);
+
     private static final Pattern DEVICE_ID = Pattern.compile("[a-z]+_[a-z]+_[a-z]+");
 
     private final Roles roles;
@@ -395,7 +404,7 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
         }
         if (STREAM_CREDENTIALS.equals(Http.route(event))) {
             try {
-                return streamCredentials(Http.bearer(event), Http.bodyText(event, 2 * MAX_DEVICE_ID + 1),
+                return streamCredentials(Http.bearer(event), Http.bodyText(event, MAX_STREAM_BODY),
                         Http.memory(event));
             } catch (RuntimeException e) {
                 return Aws.failed("profile", STREAM_CREDENTIALS, e, context);
@@ -403,7 +412,7 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
         }
         if (STREAM_LEASE.equals(Http.route(event))) {
             try {
-                return streamLease(Http.bearer(event), Http.bodyText(event, 2 * MAX_DEVICE_ID + 1), Http.memory(event));
+                return streamLease(Http.bearer(event), Http.bodyText(event, MAX_STREAM_BODY), Http.memory(event));
             } catch (RuntimeException e) {
                 return Aws.failed("profile", STREAM_LEASE, e, context);
             }
