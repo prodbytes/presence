@@ -83,6 +83,11 @@ their data.
   the streamer detects them (gphoto2), the Settings add one by name (known
   by its USB serial), and it fetches their new videos, each camera a
   device of its own; a udev rule keeps the desktop from mounting them.
+- [Device grabs](device-grabs.md): the Profile tab's device list asks a
+  device for a fresh clip (a grab button on each row; a Capture all
+  request naming the device, `target`), or every device at once (a button
+  above the list), and links to each clip in the events view once it's
+  here; "No answer" after 90 s.
 - [Hiding a device](device-hiding.md): the Profile tab's device list's
   eye button hides or shows a device's events, on this device only,
   remembered across restarts.

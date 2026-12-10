@@ -26,6 +26,7 @@ import '../net_camera_settings.dart';
 import '../usb_camera_settings.dart';
 import '../show_device.dart';
 import '../device_events.dart';
+import '../device_grab.dart';
 import '../events.dart';
 import '../home_tabs.dart';
 import '../identity/add_device.dart';
@@ -394,6 +395,56 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _filters.focus(event.id);
   }
 
+  /// The grabs asked of single devices from the Profile tab's device list
+  /// ([_grabDevice]), each until its event arrives.
+  late final DeviceGrabs _grabs = DeviceGrabs(widget.log);
+
+  /// The Profile tab's grab button of [device]: this device takes a clip;
+  /// another is asked for one (a Capture all request for it alone,
+  /// [CameraRig.askDevice], which cloud sync carries). The list links to
+  /// the clip's event when it's here ([_openEvent]).
+  void _grabDevice(String device) {
+    final bus = AppEventBusScope.of(context);
+    if (device == widget.deviceId) {
+      _grabs.asked(device, at: DateTime.now(), thisDevice: device);
+      widget.rig
+          .requestClips(bus)
+          .catchError((Object e) => debugPrint('Presence: grab failed: $e'));
+      return;
+    }
+    if (widget.sync == null) return;
+    final request = widget.rig.askDevice(bus, device);
+    _grabs.asked(device, at: request.time, thisDevice: widget.deviceId);
+  }
+
+  /// The Profile tab's grab button above the device list: a grab of each
+  /// of [devices] at once, as Clip in the All grid takes them (one Capture
+  /// all request for the others, [CameraRig.askAll], and this device's
+  /// clip), each followed in the list like one asked alone. The others
+  /// aren't asked again within [CameraRig.pressAllEvery] of the last
+  /// request.
+  void _grabDevices(List<String> devices) {
+    final bus = AppEventBusScope.of(context);
+    final own = widget.deviceId;
+    final others = [
+      for (final d in devices)
+        if (d != own) d,
+    ];
+    if (others.isNotEmpty && widget.sync != null) {
+      if (widget.rig.askAll(bus, pressed: true) case final request?) {
+        for (final d in others) {
+          _grabs.asked(d, at: request.time, thisDevice: own);
+        }
+      }
+    }
+    if (own != null && devices.contains(own)) {
+      _grabs.asked(own, at: DateTime.now(), thisDevice: own);
+      widget.rig
+          .requestClips(bus, trigger: ClipTrigger.all)
+          .catchError((Object e) => debugPrint('Presence: grab failed: $e'));
+    }
+  }
+
   /// Shows [device]'s events ([ShowDeviceEvents]): closes any screen,
   /// dialog or sheet over the tabs, switches to Monitoring and searches
   /// for the device's ID. Only with access (the tab is there).
@@ -565,6 +616,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _clipEvents?.cancel();
     _messages.dispose();
     _refreshingTimer?.cancel();
+    _grabs.dispose();
     _redark?.cancel();
     _filtersOrNull?.dispose();
     _batteryOrNull?.dispose();
@@ -807,6 +859,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           showDevice: widget.showDevice,
                           deleteDevice: widget.deleteDevice,
                           deleteAccount: widget.deleteAccount,
+                          grabs: _grabs,
+                          grabDevice: _hasAccess ? _grabDevice : null,
+                          grabDevices: _hasAccess ? _grabDevices : null,
+                          openEvent: _openEvent,
                         ),
                       ),
                     ),

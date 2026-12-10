@@ -39,6 +39,7 @@ class AppEvent {
     this.userId,
     this.profileId,
     this.location,
+    this.target,
     DateTime? time,
     String? id,
   }) : time = time ?? DateTime.now(),
@@ -66,23 +67,31 @@ class AppEvent {
   /// every device of the profile takes a clip. It reaches the other devices
   /// through cloud sync, and each answers with a clip of its own
   /// (`CameraRig.answerCaptureAll`).
+  ///
+  /// With a [target], it asks only that device (the Profile tab's device
+  /// list, `CameraRig.askDevice`): the others leave it.
   AppEvent.captureAll({
     DateTime? time,
     String? id,
     String? deviceId,
     String? userId,
     String? profileId,
+    String? target,
   }) : this(
-         icon: Icons.grid_view,
-         title: 'Capture all',
-         detail: 'Every device takes a clip',
+         icon: target == null ? Icons.grid_view : Icons.add_a_photo_outlined,
+         title: target == null ? 'Capture all' : captureDeviceTitle,
+         detail: target ?? 'Every device takes a clip',
          type: captureAllType,
          time: time,
          id: id,
          deviceId: deviceId,
          userId: userId,
          profileId: profileId,
+         target: target,
        );
+
+  /// The stored title of a Capture all request for one device ([target]).
+  static const String captureDeviceTitle = 'Grab requested';
 
   static const String genericType = 'generic';
   static const String appStartedType = 'app_started';
@@ -105,6 +114,10 @@ class AppEvent {
 
   /// The camera the event came from, if any.
   final String? cameraId;
+
+  /// The one device a Capture all request ([AppEvent.captureAll]) asks for
+  /// a clip; null on a request for every device, and on any other event.
+  final String? target;
 
   /// The device that recorded the event (`DeviceId`, such as
   /// `automatic_paranoid_gadget`). Set when it's saved.
@@ -171,6 +184,7 @@ class AppEvent {
     if (os != null) 'os': os,
     if (memoryMb != null) 'memoryMb': memoryMb,
     if (cameraName != null) 'cameraName': cameraName,
+    if (target != null) 'target': target,
     if (storedAt case final at?) 'storedAt': at.millisecondsSinceEpoch,
     if (deletedAt case final at?) deletedAtField: at.millisecondsSinceEpoch,
   };
@@ -210,6 +224,7 @@ class AppEvent {
         id: id,
         deviceId: deviceId,
         userId: userId,
+        target: targetOf(record),
       ),
       genericType => AppEvent(
         // Icons can't be stored (tree shaking needs const icons), so plain
@@ -252,6 +267,13 @@ class AppEvent {
             detail.trim().isNotEmpty
         ? detail.trim()
         : null;
+  }
+
+  /// The device a stored Capture all request asks ([target]); null when
+  /// it asks every device.
+  static String? targetOf(Map<String, Object?> record) {
+    final target = record['target'];
+    return target is String && target.isNotEmpty ? target : null;
   }
 
   /// When a stored event was stored ([storedAt]); null if it doesn't say.
@@ -303,7 +325,8 @@ class AppEvent {
   /// app doesn't know (free text, newer versions') show as stored.
   String displayTitle(AppLocalizations l) => switch (type) {
     appStartedType => l.eventTitleAppStarted,
-    captureAllType => l.eventTitleCaptureAll,
+    captureAllType =>
+      target == null ? l.eventTitleCaptureAll : l.eventTitleCaptureDevice,
     _ => localizedText(title, l) ?? title,
   };
 
@@ -320,6 +343,7 @@ class AppEvent {
       switch (stored) {
         'Application started' => l.eventTitleAppStarted,
         'Capture all' => l.eventTitleCaptureAll,
+        captureDeviceTitle => l.eventTitleCaptureDevice,
         'Every device takes a clip' => l.eventDetailCaptureAll,
         'Recording consent given' => l.eventTitleConsentGiven,
         'Signed in' => l.eventTitleSignedIn,

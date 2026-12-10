@@ -6,6 +6,7 @@ import '../cloud/cloud_sync.dart';
 import '../delete_device.dart';
 import '../show_device.dart';
 import '../device_events.dart';
+import '../device_grab.dart';
 import '../device_memory.dart';
 import '../cloud/live_sync.dart';
 import '../connectivity.dart';
@@ -279,9 +280,29 @@ class AccountSheet extends StatelessWidget {
     this.showDevice,
     this.deleteDevice,
     this.deleteAccount,
+    this.grabs,
+    this.grabDevice,
+    this.grabDevices,
+    this.openEvent,
     this.openLink,
     this.now,
   });
+
+  /// The grabs asked of the devices in the list ([grabDevice]), for each
+  /// one's spinner and the link to its event.
+  final DeviceGrabs? grabs;
+
+  /// Asks a device for a grab (each one's grab button in the list): a
+  /// clip, here or on that device. None: no grab buttons.
+  final ValueChanged<String>? grabDevice;
+
+  /// Asks these devices for a grab at once (the button above the list:
+  /// every device that can take one). None: no such button.
+  final ValueChanged<List<String>>? grabDevices;
+
+  /// Opens a grab's event in the events view (the link under a device
+  /// whose grab arrived). None: no link.
+  final ValueChanged<AppEvent>? openEvent;
 
   /// Deletes the signed-in account (its last button, after asking; see
   /// [DeleteAccountButton]). None: no button.
@@ -338,6 +359,7 @@ class AccountSheet extends StatelessWidget {
         ?sync?.live,
         ?payments,
         ?store,
+        ?grabs,
       ]),
       builder: (context, _) {
         final user = auth.user;
@@ -430,6 +452,12 @@ class AccountSheet extends StatelessWidget {
                             null => null,
                           },
                           onShow: showDevice,
+                          grabOf: grabs?.of,
+                          onGrab: grabDevice,
+                          onGrabAll: grabDevices,
+                          // A request reaches the others through sync.
+                          grabOthers: sync != null,
+                          onOpenGrab: openEvent,
                           onDelete: switch (deleteDevice) {
                             final delete? =>
                               (id) => deleteDeviceAfterConfirming(
@@ -723,11 +751,47 @@ class ProfileDevices extends StatelessWidget {
     this.shown,
     this.onShow,
     this.onDelete,
+    this.grabOf,
+    this.onGrab,
+    this.onGrabAll,
+    this.grabOthers = true,
+    this.onOpenGrab,
     this.live,
     this.thisPresence,
     this.hidden = const {},
     this.leader,
   });
+
+  /// The grab asked of a device ([DeviceGrabs.of]), if any: a spinner in
+  /// place of its grab button while it's awaited, then a link to its event
+  /// ([onOpenGrab]) or "No answer" under the device.
+  final DeviceGrab? Function(String device)? grabOf;
+
+  /// Asks a device for a grab (its grab button, before the eye). Every
+  /// device that can take one has it, when set ([canGrab]).
+  final ValueChanged<String>? onGrab;
+
+  /// Asks every device that can take a grab ([canGrab]) for one, at once:
+  /// the button above the list, beside the count, when set. Off while
+  /// they're all being awaited.
+  final ValueChanged<List<String>>? onGrabAll;
+
+  /// Whether other devices than [thisDevice] can be asked (cloud sync
+  /// carries the request).
+  final bool grabOthers;
+
+  /// Opens a grab's event in the events view.
+  final ValueChanged<AppEvent>? onOpenGrab;
+
+  /// Whether [device] can be asked for a grab: not a camera a streamer
+  /// fetches clips from (it only has what the camera recorded), nor a
+  /// device whose events are hidden here (the grab wouldn't show).
+  bool canGrab(ProfileDevice device) =>
+      (device.id == thisDevice || grabOthers) &&
+      !AppEvent.fetchedCameraOs.contains(device.os) &&
+      device.os != 'USB camera' &&
+      !hidden.contains(device.id) &&
+      (shown?.call(device.id) ?? true);
 
   /// The profile's leading streamer, labelled "leader": the one streamer
   /// that streams to the cloud ([DeviceSlots.leader]).
@@ -786,12 +850,35 @@ class ProfileDevices extends StatelessWidget {
     final at = (now ?? DateTime.now)();
     final available = liveAvailable(live);
     final l10n = context.l10n;
+    final grabbable = [
+      for (final d in devices)
+        if (canGrab(d)) d.id,
+    ];
     return Column(
       key: const Key('profile-devices'),
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 4,
       children: [
-        Text(l10n.authDeviceCount(devices.length), style: muted),
+        Row(
+          children: [
+            Expanded(
+              child: Text(l10n.authDeviceCount(devices.length), style: muted),
+            ),
+            if (onGrabAll case final onGrabAll? when grabbable.isNotEmpty)
+              IconButton(
+                key: const Key('profile-devices-grab-all'),
+                tooltip: l10n.authGrabAll,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.grid_view, size: 20),
+                onPressed:
+                    grabbable.every(
+                      (id) => grabOf?.call(id)?.state == DeviceGrabState.asking,
+                    )
+                    ? null
+                    : () => onGrabAll(grabbable),
+              ),
+          ],
+        ),
         for (final device in recentFirst(
           devices,
           thisDevice: thisDevice,
@@ -920,9 +1007,59 @@ class ProfileDevices extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    // The grab asked of it: a link to its event once it's
+                    // here, or that the device didn't answer.
+                    switch (grabOf?.call(device.id)) {
+                      (state: DeviceGrabState.done, event: final event?)
+                          when onOpenGrab != null =>
+                        InkWell(
+                          key: Key('profile-device-grab-open-${device.id}'),
+                          onTap: () => onOpenGrab!(event),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Text(
+                              l10n.authGrabOpen,
+                              style: label.copyWith(
+                                color: theme.colorScheme.primary,
+                                decoration: TextDecoration.underline,
+                                decorationColor: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      (state: DeviceGrabState.unanswered, event: _) => Text(
+                        l10n.authGrabUnanswered,
+                        key: Key('profile-device-grab-unanswered-${device.id}'),
+                        style: label.copyWith(
+                          color: theme.colorScheme.tertiary,
+                        ),
+                      ),
+                      _ => const SizedBox.shrink(),
+                    },
                   ],
                 ),
               ),
+              if (onGrab case final onGrab? when canGrab(device))
+                if (grabOf?.call(device.id)?.state == DeviceGrabState.asking)
+                  Tooltip(
+                    message: l10n.authGrabAsking,
+                    child: SizedBox.square(
+                      key: Key('profile-device-grabbing-${device.id}'),
+                      dimension: 40,
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  )
+                else
+                  IconButton(
+                    key: Key('profile-device-grab-${device.id}'),
+                    tooltip: l10n.authGrabDevice(device.id),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+                    onPressed: () => onGrab(device.id),
+                  ),
               if (onShow case final onShow?)
                 if (shown?.call(device.id) ?? true)
                   IconButton(

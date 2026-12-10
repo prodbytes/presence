@@ -310,6 +310,36 @@ abstract class AppLocalizations {
   /// **'Couldn\'t load feedback ({error}).'**
   String authFeedbackLoadFailed(String error);
 
+  /// No description provided for @authGrabAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask every device for a grab'**
+  String get authGrabAll;
+
+  /// No description provided for @authGrabAsking.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the grab…'**
+  String get authGrabAsking;
+
+  /// Tooltip of a device's grab button in the profile's device list
+  ///
+  /// In en, this message translates to:
+  /// **'Ask {device} for a grab'**
+  String authGrabDevice(String device);
+
+  /// No description provided for @authGrabOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Grab taken · open in Events'**
+  String get authGrabOpen;
+
+  /// No description provided for @authGrabUnanswered.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer to the grab'**
+  String get authGrabUnanswered;
+
   /// No description provided for @authHaveCode.
   ///
   /// In en, this message translates to:
@@ -2403,6 +2433,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Capture all'**
   String get eventTitleCaptureAll;
+
+  /// No description provided for @eventTitleCaptureDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Grab requested'**
+  String get eventTitleCaptureDevice;
 
   /// No description provided for @eventTitleClipRequested.
   ///

@@ -2,6 +2,7 @@
   "@@locale": "pt",
   "eventTitleAppStarted": "Aplicativo iniciado",
   "eventTitleCaptureAll": "Capturar tudo",
+  "eventTitleCaptureDevice": "Imagem pedida",
   "eventDetailCaptureAll": "Cada dispositivo grava um clipe",
   "eventTitleConsentGiven": "Consentimento de gravação dado",
   "eventTitleSignedIn": "Sessão iniciada",
