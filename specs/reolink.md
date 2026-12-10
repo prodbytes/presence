@@ -52,7 +52,9 @@ The `netcam` package
 ([netcam.go](../presence_streamer/internal/netcam/netcam.go)) with
 Reolink's kind, the `reolink` package
 ([reolink.go](../presence_streamer/internal/reolink/reolink.go)), started
-by `main_netcams.go`; on unless `--reolink off`. The requests, the
+by `main_netcams.go`; on unless `--reolink off`, and only while the
+streamer [leads](streamer-leader.md#on-the-streamer) the profile's
+streamers. The requests, the
 status, deleting the request from the cloud, the pinned certificate, the
 device IDs and their registration, the pipelines, where fetching got
 to, deleting each video from the Pi once its upload is verified, and
@@ -106,7 +108,8 @@ What's Reolink's:
 - A camera must record to an SD card or an NVR: its live stream isn't
   recorded by the streamer.
 - A streamer off for more than a week misses the older recordings.
-- Up to 16 cameras per streamer, Blink's, GoPro's and Reolink's together
-  (the auth API's limit).
+- Up to 16 cameras per streamer, Blink's, GoPro's, Reolink's and USB ones
+  together (the auth API's limit).
 - **Only the leading streamer fetches**, as for [GoPro](gopro.md#known-limitations):
-  a camera added to one streamer is added again when another leads.
+  a camera added to one streamer is added again when another leads, and
+  one on a network the leader isn't on isn't fetched.

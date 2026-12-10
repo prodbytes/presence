@@ -28,14 +28,11 @@ import (
 
 	"github.com/prodbytes/presence/presence_streamer/internal/detect"
 	"github.com/prodbytes/presence/presence_streamer/internal/google"
-	"github.com/prodbytes/presence/presence_streamer/internal/gopro"
 	"github.com/prodbytes/presence/presence_streamer/internal/ids"
-	"github.com/prodbytes/presence/presence_streamer/internal/netcam"
 	"github.com/prodbytes/presence/presence_streamer/internal/presence"
 	"github.com/prodbytes/presence/presence_streamer/internal/rclone"
 	"github.com/prodbytes/presence/presence_streamer/internal/recorder"
 	"github.com/prodbytes/presence/presence_streamer/internal/records"
-	"github.com/prodbytes/presence/presence_streamer/internal/reolink"
 	"github.com/prodbytes/presence/presence_streamer/internal/session"
 	"github.com/prodbytes/presence/presence_streamer/internal/state"
 	"github.com/prodbytes/presence/presence_streamer/internal/stream"
@@ -66,6 +63,8 @@ type options struct {
 	width, height, fps, bitrate, rotation, spoolMaxMB, threads         int
 	motionMin                                                          float64
 	chunk                                                              time.Duration
+	// The cameras below are collected from only while this streamer leads
+	// the profile's streamers (specs/streamer-leader.md).
 	// Blink (specs/streamer.md, "Blink cameras"): auto or off; the helper
 	// script; how often clips are fetched.
 	blink, blinkHelper string
@@ -216,7 +215,7 @@ func parse(name string, args []string) (*options, *flag.FlagSet) {
 	fs.StringVar(&o.endpoint, "s3-endpoint", env("S3_ENDPOINT", ""), "another S3 endpoint (testing); empty is AWS")
 	fs.StringVar(&o.clientID, "google-client-id", env("GOOGLE_CLIENT_ID", googleClientID), "the Google OAuth client for device sign-in")
 	fs.StringVar(&o.clientSecret, "google-client-secret", env("GOOGLE_CLIENT_SECRET", googleClientSecret), "its secret (not confidential for this kind of client)")
-	fs.StringVar(&o.source, "source", env("SOURCE", "auto"), "auto (the camera module, else a USB camera, else none), libcamera (camera module), v4l2 (USB), test or none (no camera: only the cameras it fetches from)")
+	fs.StringVar(&o.source, "source", env("SOURCE", "auto"), "auto (the camera module, else a USB camera, else none), libcamera (camera module), v4l2 (USB), test or none (no camera: only the cameras it collects from while it leads the profile's streamers)")
 	fs.StringVar(&o.device, "device", env("DEVICE", ""), "the v4l2 device (default /dev/video0), or test's video file")
 	fs.StringVar(&o.encoder, "encoder", env("ENCODER", "auto"), "auto, hw (the Pi's H.264 encoder) or sw")
 	motionMin, err := strconv.ParseFloat(env("MOTION_MIN", "5"), 64)
@@ -237,7 +236,7 @@ func parse(name string, args []string) (*options, *flag.FlagSet) {
 		chunk = 30 * time.Second
 	}
 	fs.DurationVar(&o.chunk, "chunk", chunk, "chunk length (10s to 5m)")
-	fs.IntVar(&o.spoolMaxMB, "spool-max-mb", envInt("SPOOL_MAX_MB", 2048), "the most the spool keeps while offline, MB")
+	fs.IntVar(&o.spoolMaxMB, "spool-max-mb", envInt("SPOOL_MAX_MB", 2048), "the most the spool keeps while offline, MB: for this streamer's own camera, and again for each camera it collects from")
 	fs.StringVar(&o.bwlimit, "bwlimit", env("BWLIMIT", ""), "rclone's upload bandwidth limit (e.g. 1M)")
 	fs.StringVar(&o.cameraLabel, "camera-label", env("CAMERA_LABEL", ""), "the camera's name on events")
 	fs.StringVar(&o.location, "location", env("LOCATION", ""), "where the camera is, \"lat,lng\", for the map")
@@ -245,28 +244,28 @@ func parse(name string, args []string) (*options, *flag.FlagSet) {
 	fs.StringVar(&o.detector, "detector", env("DETECTOR", beside("presence-detect.py", "/usr/lib/presence-streamer/presence-detect.py")), "the detector script")
 	fs.StringVar(&o.models, "models", env("MODELS", beside("models", "/usr/share/presence-streamer/models")), "the detector's models folder")
 	fs.StringVar(&o.python, "python", env("PYTHON", "python3"), "python3")
-	fs.StringVar(&o.blink, "blink", env("BLINK", "auto"), "Blink cameras: auto (when the app's Settings pick this streamer) or off")
+	fs.StringVar(&o.blink, "blink", env("BLINK", "auto"), "Blink cameras: auto (collected while this streamer leads the profile's streamers, when the app's Settings pick it) or off")
 	fs.StringVar(&o.blinkHelper, "blink-helper", env("BLINK_HELPER", beside("presence-blink.py", "/usr/lib/presence-streamer/presence-blink.py")), "the Blink helper script")
 	blinkEvery, err := time.ParseDuration(env("BLINK_EVERY", "2m"))
 	if err != nil {
 		blinkEvery = 2 * time.Minute
 	}
 	fs.DurationVar(&o.blinkEvery, "blink-every", blinkEvery, "how often Blink's clips are fetched")
-	fs.StringVar(&o.gopro, "gopro", env("GOPRO", "auto"), "GoPro cameras: auto (when the app's Settings pick this streamer) or off")
+	fs.StringVar(&o.gopro, "gopro", env("GOPRO", "auto"), "GoPro cameras: auto (collected while this streamer leads the profile's streamers, when the app's Settings pick it) or off")
 	fs.StringVar(&o.goproVideo, "gopro-video", env("GOPRO_VIDEO", "low"), "GoPro videos fetched: low (the camera's low-resolution copy, when it made one) or full")
 	goproEvery, err := time.ParseDuration(env("GOPRO_EVERY", "2m"))
 	if err != nil {
 		goproEvery = 2 * time.Minute
 	}
 	fs.DurationVar(&o.goproEvery, "gopro-every", goproEvery, "how often GoPro cameras' new videos are fetched")
-	fs.StringVar(&o.reolink, "reolink", env("REOLINK", "auto"), "Reolink cameras: auto (when the app's Settings pick this streamer) or off")
+	fs.StringVar(&o.reolink, "reolink", env("REOLINK", "auto"), "Reolink cameras: auto (collected while this streamer leads the profile's streamers, when the app's Settings pick it) or off")
 	fs.StringVar(&o.reolinkVideo, "reolink-video", env("REOLINK_VIDEO", "low"), "Reolink recordings fetched: low (the sub stream's, when the camera records it) or full (the main stream's)")
 	reolinkEvery, err := time.ParseDuration(env("REOLINK_EVERY", "2m"))
 	if err != nil {
 		reolinkEvery = 2 * time.Minute
 	}
 	fs.DurationVar(&o.reolinkEvery, "reolink-every", reolinkEvery, "how often Reolink cameras' new recordings are fetched")
-	fs.StringVar(&o.usbcam, "usbcam", env("USBCAM", "auto"), "USB cameras (PTP/MTP, e.g. a GoPro HERO5-8): auto (when the app's Settings pick this streamer) or off")
+	fs.StringVar(&o.usbcam, "usbcam", env("USBCAM", "auto"), "USB cameras (PTP/MTP, e.g. a GoPro HERO5-8): auto (collected while this streamer leads the profile's streamers, when the app's Settings pick it) or off")
 	fs.StringVar(&o.gphoto2, "gphoto2", env("GPHOTO2", "gphoto2"), "gphoto2 (USB cameras)")
 	usbcamEvery, err := time.ParseDuration(env("USBCAM_EVERY", "2m"))
 	if err != nil {
@@ -442,7 +441,8 @@ func run(o *options, setupOnly bool) int {
 			return exitError
 		}
 	}
-	// Its memory: the streamer with the most leads the profile's streamers.
+	// Its memory: the streamer with the most leads the profile's streamers
+	// (it collects from the cameras that can't stream by themselves).
 	api := &presence.API{BaseURL: o.api, Memory: memTotal()}
 	if o.key != "" || o.deviceID != "" {
 		// The app's command: the device and its key, no Google sign-in.
@@ -452,16 +452,20 @@ func run(o *options, setupOnly bool) int {
 	}
 	if s.StreamKey != "" {
 		sess := &session.Session{API: api, StreamKey: s.StreamKey, ProfileID: s.ProfileID, DeviceID: s.DeviceID}
-		_, err := sess.Credentials(ctx)
+		// An older auth API refuses the credentials while another streamer
+		// leads ([session.Standby]): no failure, it waits for the lead.
+		creds, err := sess.Credentials(ctx)
 		if err != nil && !session.Standby(err) {
 			return exitFor(err, s, logf)
 		}
 		logf("profile %s (premium), device %s, with its stream key", s.ProfileID, s.DeviceID)
 		if setupOnly {
-			ready(s.DeviceID, s.ProfileID, err)
+			fmt.Print(readyText(s.DeviceID, s.ProfileID, otherLeader(creds, s.DeviceID), err))
 			return 0
 		}
-		return lead(ctx, o, s, sess, logf)
+		return streamProfile(ctx, s, sess, logf, func(creds presence.Credentials) int {
+			return streamCamera(ctx, o, s, sess, creds, logf)
+		})
 	}
 
 	if o.clientID == "" || o.clientSecret == "" {
@@ -507,55 +511,113 @@ func run(o *options, setupOnly bool) int {
 	}
 	logf("profile %s (premium), device %s, signed in as %s", profile, s.DeviceID, s.Email)
 	if setupOnly {
-		ready(s.DeviceID, profile, nil)
+		// Who leads is the lease's to say, not these credentials': they're
+		// the phones', which only name the leader on record, though this
+		// streamer may take its place at its first lease (that one silent
+		// for an hour, or with less memory). The lease claims the lead as a
+		// stream key's credentials do. Not answered: nothing said of it.
+		leader := ""
+		if lease, err := sess.Lease(ctx); err == nil && !lease.Leader && lease.StreamLeader != nil && lease.StreamLeader.Device != s.DeviceID {
+			leader = lease.StreamLeader.Device
+		}
+		fmt.Print(readyText(s.DeviceID, profile, leader, nil))
 		return 0
 	}
-	return lead(ctx, o, s, sess, logf)
+	return streamProfile(ctx, s, sess, logf, func(creds presence.Credentials) int {
+		return streamCamera(ctx, o, s, sess, creds, logf)
+	})
 }
 
-// ready says setup is done: the device streams to the profile, or waits
-// while another streamer leads it (waiting, a [session.Standby] error).
-func ready(device, profile string, waiting error) {
-	if waiting != nil {
-		fmt.Printf("Ready: device %s of profile %s waits: %v. It streams once it leads (when that one is gone for an hour, or deleted in the app).\n", device, profile, waiting)
-		return
+// collected names the cameras that can't stream by themselves: the leading
+// streamer collects their videos.
+const collected = "Blink, GoPro, Reolink and USB cameras"
+
+// otherLeader is the streamer the credentials say leads the profile's
+// streamers when it isn't device; empty when device leads, or they name
+// none.
+func otherLeader(creds presence.Credentials, device string) string {
+	if l := creds.StreamLeader; l != nil && !creds.Leader && l.Device != device {
+		return l.Device
 	}
-	fmt.Printf("Ready: device %s streams to profile %s.\n", device, profile)
+	return ""
 }
 
-// leaseEvery is how often a streamer asks for (waiting) or renews
-// (leading) its leadership of the profile's streamers.
+// readyText says setup is done: the device streams to the profile, and,
+// when another streamer leads it (leader), that it's that one that
+// collects. With an older auth API that lets only the leader stream
+// (waiting, a [session.Standby] error), it says the device waits instead.
+func readyText(device, profile, leader string, waiting error) string {
+	switch {
+	case waiting != nil:
+		return fmt.Sprintf("Ready: device %s of profile %s waits: %v, and this site's auth API lets only the leading streamer stream. It streams once it leads (when that one is gone for an hour, or deleted in the app).\n", device, profile, waiting)
+	case leader != "":
+		return fmt.Sprintf("Ready: device %s streams to profile %s. Another streamer, %s, leads the profile's streamers: that one collects the profile's %s.\n", device, profile, leader, collected)
+	}
+	return fmt.Sprintf("Ready: device %s streams to profile %s.\n", device, profile)
+}
+
+// leaseEvery is how often a streamer asks for its leadership of the
+// profile's streamers: the leader renews it, another learns when the place
+// is its own.
 var leaseEvery = 5 * time.Minute
 
-// standby is streamCamera's answer when the streamer lost the leadership:
-// it waits for it again.
+// standbyPause is the least a streamer waits before it asks an older auth
+// API again, when its lease says it leads and its credentials that another
+// does: twice as long each time in a row, up to [leaseEvery].
+var standbyPause = 5 * time.Second
+
+// standby is streamCamera's answer when an older auth API refused to renew
+// the credentials because another streamer leads: it waits for the lead.
 const standby = -1
 
-// lead streams while the streamer leads the profile's streamers: only one
-// of a profile's streamers streams at a time. It waits for the leadership
-// (asking every [leaseEvery]), streams, and waits again if another takes
-// its place. It answers the exit code.
-func lead(ctx context.Context, o *options, s *state.State, sess *session.Session, logf func(string, ...any)) int {
-	for {
+// streamProfile streams until the streamer is stopped, and answers the exit
+// code: it gets the profile's credentials and runs camera with them
+// (streamCamera), whether the streamer leads the profile's streamers or
+// not.
+//
+// An older auth API lets only the leading streamer stream: it refuses the
+// others their credentials ([session.Standby]), at first or at a later
+// renewal (camera then answers [standby]). Only then, the streamer records
+// nothing and waits for the leadership (asking every [leaseEvery]), as
+// every streamer did before, then asks for the credentials again.
+func streamProfile(ctx context.Context, s *state.State, sess *session.Session, logf func(string, ...any),
+	camera func(presence.Credentials) int) int {
+	for pause, led := standbyPause, false; ; {
+		creds, err := sess.Credentials(ctx)
+		switch {
+		case err == nil:
+			pause = standbyPause
+			if code := camera(creds); code != standby {
+				return code
+			}
+		case !session.Standby(err):
+			return exitFor(err, s, logf)
+		}
+		if led {
+			// The lease just said this one leads, and the credentials that
+			// another does (the lead changed hands between the two, or the
+			// two disagree): not asked again at once, or this would spin.
+			if err != nil {
+				logf("waiting: %v, though the lease said this one does; asking again in %s", err, pause)
+			}
+			select {
+			case <-ctx.Done():
+				return exitFor(context.Cause(ctx), s, logf)
+			case <-time.After(pause):
+			}
+			pause = min(2*pause, leaseEvery)
+		}
 		if err := waitToLead(ctx, sess, logf); err != nil {
 			return exitFor(err, s, logf)
 		}
-		creds, err := sess.Credentials(ctx)
-		if session.Standby(err) {
-			// Another took the lead meanwhile.
-			continue
-		}
-		if err != nil {
-			return exitFor(err, s, logf)
-		}
-		if code := streamCamera(ctx, o, s, sess, creds, logf); code != standby {
-			return code
-		}
+		led = true
 	}
 }
 
 // waitToLead returns once the streamer leads the profile (nil), or with why
 // it must stop: ctx ended or a fatal error. It says who leads meanwhile.
+// Only for an older auth API, which lets only the leader stream
+// ([streamProfile]).
 func waitToLead(ctx context.Context, sess *session.Session, logf func(string, ...any)) error {
 	said := ""
 	for pause := 5 * time.Second; ; {
@@ -573,7 +635,7 @@ func waitToLead(ctx context.Context, sess *session.Session, logf func(string, ..
 				leader = l.Device
 			}
 			if leader != said {
-				logf("waiting: %s leads this profile's streamers; this one streams once it leads (asking every %s; a leader silent for %s is replaced)",
+				logf("waiting: %s leads this profile's streamers, and this site's auth API lets only the leader stream; this one streams once it leads (asking every %s; a leader silent for %s is replaced)",
 					leader, leaseEvery, time.Duration(lease.SilenceMs)*time.Millisecond)
 				said = leader
 			}
@@ -588,44 +650,6 @@ func waitToLead(ctx context.Context, sess *session.Session, logf func(string, ..
 		case <-ctx.Done():
 			return context.Cause(ctx)
 		case <-time.After(wait):
-		}
-	}
-}
-
-// keepLease renews the leadership every [leaseEvery] while ctx lasts. It
-// cancels ctx when another streamer leads (it was silent too long), when
-// the lease couldn't be renewed for as long as a leader may be silent
-// (another may lead by then), or on a fatal error.
-func keepLease(ctx context.Context, sess *session.Session, cancel context.CancelCauseFunc, logf func(string, ...any)) {
-	renewed := time.Now()
-	silence := time.Hour
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(leaseEvery):
-		}
-		lease, err := sess.Lease(ctx)
-		switch {
-		case err == nil && lease.Leader:
-			renewed = time.Now()
-			if lease.SilenceMs > 0 {
-				silence = time.Duration(lease.SilenceMs) * time.Millisecond
-			}
-		case err == nil:
-			cancel(presence.NotLeaderError{Leader: lease.StreamLeader})
-			return
-		case session.Fatal(err):
-			cancel(err)
-			return
-		case ctx.Err() == nil:
-			logf("renewing the lead: %v", err)
-			// A leader unheard for this long may have been replaced: stop
-			// rather than stream beside the new one.
-			if time.Since(renewed) >= silence-leaseEvery {
-				cancel(session.ErrLeaseLapsed)
-				return
-			}
 		}
 	}
 }
@@ -655,8 +679,9 @@ func takeKey(ctx context.Context, o *options, s *state.State, profile string, ap
 		log.Printf("%q isn't a device ID (they look like calm_quiet_otter)", device)
 		return exitUsage
 	}
-	// Another streamer leading the profile doesn't make the key wrong: this
-	// one waits for the lead.
+	// An older auth API refusing the credentials because another streamer
+	// leads the profile doesn't make the key wrong: this one waits for the
+	// lead.
 	if _, err := session.CheckKey(ctx, api, key, profile, device); err != nil && !session.Standby(err) {
 		return exitFor(err, s, log.Printf)
 	}
@@ -841,10 +866,10 @@ func streamCamera(ctx context.Context, o *options, s *state.State, sess *session
 	case rec.Source != recorder.None:
 		logf("camera: %s (%s, %s encoder), %dx%d at %d fps, %s chunks", label, rec.Source, rec.Encoder, rec.Width, rec.Height, rec.FPS, rec.Chunk)
 	case o.source == recorder.None:
-		logf("camera: none (--source none): nothing is recorded here; only the cameras it fetches from (Blink, GoPro, Reolink, USB) are synced")
+		logf("camera: none (--source none): nothing is recorded here; while this streamer leads the profile's streamers, the cameras it collects from (Blink, GoPro, Reolink, USB) are synced")
 	default:
 		watchCamera = true
-		logf("camera: none found: nothing is recorded here; only the cameras it fetches from (Blink, GoPro, Reolink, USB) are synced. Looking for a camera every %s", cameraEvery)
+		logf("camera: none found: nothing is recorded here; while this streamer leads the profile's streamers, the cameras it collects from (Blink, GoPro, Reolink, USB) are synced. Looking for a camera every %s", cameraEvery)
 	}
 
 	logf("detection: %s", why)
@@ -883,8 +908,9 @@ func streamCamera(ctx context.Context, o *options, s *state.State, sess *session
 		Logf:        logf,
 	}
 
-	// Live sync: each stored event goes to the profile's devices at once
-	// (the camera pipelines below copy Publish), and pings are answered.
+	// Live sync, leader or not: each stored event goes to the profile's
+	// devices at once (the collected cameras' pipelines copy Publish), and
+	// pings are answered.
 	live := liveSync(o, s.DeviceID, creds.IdentityID, key, sess, logf)
 	if live != nil {
 		st.Publish = func(event []byte, objectKey, etag string) { live.PublishEvent(event, objectKey, etag) }
@@ -922,44 +948,21 @@ func streamCamera(ctx context.Context, o *options, s *state.State, sess *session
 			live.Run(ctx)
 		}()
 	}
-	// Blink's, GoPro's, Reolink's and USB cameras, when this streamer is the one
-	// the app picked: their devices join the profile's at each renewal.
-	var cameras []func() []string
-	var runs []func()
-	if devices, run := startBlink(ctx, o, s.DeviceID, key, sess, folder, st, &wg, cancel, logf); run != nil {
-		cameras, runs = append(cameras, devices), append(runs, run)
-	}
-	for _, n := range []struct {
-		on    string
-		kind  netcam.Kind
-		os    string
-		every time.Duration
-	}{
-		{o.gopro, gopro.Kind{Full: o.goproVideo == "full"}, "GoPro", o.goproEvery},
-		{o.reolink, reolink.Kind{Full: o.reolinkVideo == "full"}, "Reolink", o.reolinkEvery},
-	} {
-		if n.on == "off" {
-			continue
-		}
-		devices, run := startNetcam(ctx, n.kind, n.os, n.every, o, s.DeviceID, key, sess, folder, st, &wg, cancel, logf)
-		cameras, runs = append(cameras, devices), append(runs, run)
-	}
-	if o.usbcam != "off" {
-		devices, run := startUSBCams(ctx, o, s.DeviceID, key, sess, folder, st, &wg, cancel, logf)
-		cameras, runs = append(cameras, devices), append(runs, run)
-	}
-	sess.Cameras = func() []string {
-		var out []string
-		for _, devices := range cameras {
-			out = append(out, devices()...)
-		}
-		return out
-	}
-	for _, run := range runs {
-		run()
-	}
-	// Only while it leads the profile's streamers.
-	go keepLease(ctx, sess, cancel, logf)
+	// The cameras that can't stream by themselves (Blink's, GoPro's,
+	// Reolink's, USB ones) are collected from only while this streamer
+	// leads the profile's streamers: a term of collecting starts when the
+	// lease says it leads and stops when it says another does, and the
+	// recording, the uploads and live sync go on all along. A fatal error
+	// of theirs stops the streamer, as one of its own does.
+	kinds := collectors(o, s.DeviceID, key, sess, folder, st, cancel, logf)
+	// Counted by wg, so the streamer doesn't return while a term stops.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		collect(ctx, sess.Lease, func(ctx context.Context) func() {
+			return startTerm(ctx, kinds, sess.SetCameras)
+		}, cancel, rec.Source != recorder.None, logf)
+	}()
 	if watchCamera {
 		go func() {
 			found := func() bool {
@@ -985,11 +988,13 @@ func streamCamera(ctx context.Context, o *options, s *state.State, sess *session
 	}()
 	<-ctx.Done()
 	// The detector is stopped at once, so a search under way doesn't hold
-	// up the stop.
+	// up the stop. Only here, where everything stops: closed to hurry a
+	// term of collecting alone, it would fail the own pipeline's search.
 	detector.Close()
 	wg.Wait()
 	if cause := context.Cause(ctx); session.Standby(cause) {
-		logf("not leading any more (%v): recording stopped; waiting for the lead", cause)
+		// An older auth API: only the leader streams ([streamProfile]).
+		logf("%v, and this site's auth API lets only the leader stream: recording stopped; waiting for the lead", cause)
 		return standby
 	}
 	return exitFor(context.Cause(ctx), s, logf)

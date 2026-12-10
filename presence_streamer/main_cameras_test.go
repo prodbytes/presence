@@ -239,3 +239,38 @@ func TestUnattendedUSBCameraKeepsOnlyMotion(t *testing.T) {
 	clip("rec-usbcam-20261014T100100.mp4", "still", false)
 	wait(2, 2)
 }
+
+// A clip that comes once the pipelines stopped (the term of collecting
+// ended while it was fetched) isn't taken, and starts no pipeline: it stays
+// where it was fetched, for the next term.
+func TestAClipAfterTheTermEndedStays(t *testing.T) {
+	state := t.TempDir()
+	var said logged
+	base := &stream.Streamer{Store: &verifyingBucket{objects: map[string][]byte{}, puts: map[string]int{}},
+		Key: make([]byte, 32), ProfileID: "automatic_paranoid_axolotl", UserID: func() string { return "42" }, Logf: said.logf}
+	ctx, stop := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	spool := filepath.Join(state, "spool", "blink")
+	p := newCameraPipelines(ctx, base, spool, "blink", "Blink", &wg, func(err error) { t.Errorf("the streamer stopped: %v", err) }, said.logf)
+	stop()
+
+	incoming := filepath.Join(state, "blink-incoming", "1")
+	os.MkdirAll(incoming, 0o700)
+	file := filepath.Join(incoming, "rec-blink-20261014T120000.mp4")
+	os.WriteFile(file, []byte("video"), 0o600)
+	camera := cameraRef{DeviceID: "calm_quiet_camera", Name: "Porch"}
+	if err := p.clip(ctx, camera, file); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a clip after the end: %v", err)
+	}
+	p.set([]cameraRef{camera}, true)
+	wg.Wait()
+	if _, err := os.Stat(file); err != nil {
+		t.Errorf("the clip didn't stay: %v", err)
+	}
+	if ids := p.deviceIDs(); len(ids) != 0 || len(said.lines) != 0 {
+		t.Errorf("pipelines %q, said %q", ids, said.lines)
+	}
+	if _, err := os.Stat(spool); !os.IsNotExist(err) {
+		t.Errorf("a spool made: %v", err)
+	}
+}

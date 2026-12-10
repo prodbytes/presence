@@ -68,14 +68,16 @@ var ErrDeviceLimit = errors.New("the auth API refused this device: the profile i
 const premiumOnly = "streamers are Premium only"
 
 // Leader is a profile's leading streamer: the one of its streamers that
-// streams, and when the auth API last heard from it.
+// collects from the cameras that can't stream by themselves (Blink, GoPro,
+// Reolink, USB), and when the auth API last heard from it.
 type Leader struct {
 	Device string `json:"device"`
 	SeenAt int64  `json:"seenAt"`
 }
 
-// NotLeaderError is the auth API refusing a streamer credentials (409,
-// "notLeader") because another streamer leads the profile.
+// NotLeaderError is an older auth API refusing a streamer credentials (409,
+// "notLeader") because another streamer leads the profile: it lets only the
+// leader stream. A newer one gives every streamer its credentials.
 type NotLeaderError struct{ Leader *Leader }
 
 func (e NotLeaderError) Error() string {
@@ -117,6 +119,12 @@ type Credentials struct {
 	// UserID is the Google ID of who made the stream key (stream
 	// credentials only): the events' userId.
 	UserID string `json:"userId"`
+	// StreamLeader is the profile's leading streamer, if it has one;
+	// Leader, whether that's this device (stream credentials of newer auth
+	// APIs only: an older one answers only the leader). The lease says both
+	// too, and is what the streamer goes by.
+	StreamLeader *Leader `json:"streamLeader"`
+	Leader       bool    `json:"leader"`
 	// Local are AWS credentials the auth API gives itself, in Cognito's
 	// shape: the local stack's (Floci has no Cognito Identity).
 	Local *cognitoCredentials `json:"credentials"`
@@ -207,9 +215,9 @@ func (a *API) callAs(ctx context.Context, method, path, bearer string, refused e
 }
 
 // do sends req to the auth API and reads its answer into out; a 401 is
-// refused, the notLeader 409 a NotLeaderError, the Premium-only 403
-// ErrFree and the device-limit 403 ErrDeviceLimit. Any other answer is an
-// error that passes (retried).
+// refused, an older auth API's notLeader 409 a NotLeaderError, the
+// Premium-only 403 ErrFree and the device-limit 403 ErrDeviceLimit. Any
+// other answer is an error that passes (retried).
 func (a *API) do(req *http.Request, refused error, out any) error {
 	res, err := a.http().Do(req)
 	if err != nil {
@@ -269,8 +277,8 @@ func (a *API) Credentials(ctx context.Context, idToken, deviceID string) (Creden
 // StreamCredentials are the profile's credentials for its device deviceID,
 // with the device's stream key (from the app's profile view) instead of a
 // Google sign-in (POST /api/auth/stream/credentials). cameras are the
-// devices it streams for (its Blink, GoPro and Reolink cameras), which join the profile's
-// devices too.
+// devices it collects for while it leads (its Blink, GoPro, Reolink and USB
+// cameras), which join the profile's devices too.
 func (a *API) StreamCredentials(ctx context.Context, key, profileID, deviceID string, cameras ...string) (Credentials, error) {
 	var c Credentials
 	body := strings.Join(append([]string{profileID, deviceID}, cameras...), " ")

@@ -214,7 +214,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authLeaderTooltip =>
-      'The profile\'s leading streamer: the only one that streams to the cloud. The others wait, and one takes its place when it\'s been offline for an hour.';
+      'The profile\'s leading streamer: the one that collects the videos of cameras that can\'t stream by themselves (Blink, GoPro, Reolink and USB cameras). Every streamer streams its own camera. Another takes its place when it\'s been offline for an hour.';
 
   @override
   String get authLinkAnother => 'Link another account';

@@ -71,9 +71,11 @@ public final class Profiles {
 
     /**
      * The profile's leading streamer: the one device of its streamers that
-     * may stream ({@link ProfileHandler#STREAM_LEASE}), when it last
-     * said it's alive, and its memory (bytes, 0 unknown): a streamer with
-     * more takes its place.
+     * collects the videos of the cameras that can't stream by themselves
+     * (Blink, GoPro, Reolink and USB cameras; every streamer streams its
+     * own camera, leading or not; {@link ProfileHandler#STREAM_LEASE}),
+     * when it last said it's alive, and its memory (bytes, 0 unknown): a
+     * streamer with more takes its place.
      */
     record Leader(String device, Instant seenAt, long memory) {
     }

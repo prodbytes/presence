@@ -6,6 +6,13 @@ It keeps the chunks with a person or an animal in them as events in the
 profile, as a phone keeps its motion clips. The full specification is in
 [specs/streamer.md](../specs/streamer.md).
 
+A profile can have several streamers, and every one of them records and
+uploads its own camera. One of them, the leader (the one with the most
+memory), also collects the videos of the profile's Blink, GoPro, Reolink
+and USB cameras, which can't stream by themselves; when it's been offline
+for an hour another takes its place. See
+[specs/streamer-leader.md](../specs/streamer-leader.md).
+
 Works on Raspberry Pi OS **32-bit (armhf)** and **64-bit (arm64)**,
 Bookworm or newer, on every Pi from the Zero to the 5.
 

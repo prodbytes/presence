@@ -74,7 +74,8 @@ The `netcam` package
 [Reolink](reolink.md#on-the-streamer): the requests, the status, the
 pinned certificate, the fetching) with GoPro's kind, the `gopro` package
 ([gopro.go](../presence_streamer/internal/gopro/gopro.go)), started by
-`main_netcams.go`; on unless `--gopro off`:
+`main_netcams.go`; on unless `--gopro off`, and only while the streamer
+[leads](streamer-leader.md#on-the-streamer) the profile's streamers:
 
 - **Every 30 s** it looks for the request in its folder, opens it with
   its key, and handles a newer one than the last it handled
@@ -87,8 +88,8 @@ pinned certificate, the fetching) with GoPro's kind, the `gopro` package
   and add it again"). Unreachable, or a password refused: the status says
   so, and nothing is kept. Reached: a new device ID (`ids.NewDevice`), or
   the old one for an address already added, kept with the address,
-  password and pin in `gopro-state.json` (mode 600, the state folder). The
-  cameras' IDs go with the streamer's credentials requests, as Blink's do
+  password and pin in `gopro-state.json` (mode 600, the state folder). While
+  it leads, the cameras' IDs go with the streamer's credentials requests, as Blink's do
   (see [Streamer](streamer.md#the-stream-key)), so they join the profile's
   devices at once (`Session.Register`).
 - **Remove:** the camera is forgotten (its password too) and its pipeline
@@ -164,8 +165,11 @@ pinned certificate, the fetching) with GoPro's kind, the `gopro` package
   its password) is done with GoPro's tools, not Presence.
 - A video still being recorded isn't in the media list till it's done; a
   long recording's chapters come as separate videos.
-- Up to 16 cameras per streamer, Blink's, GoPro's and Reolink's together
-  (the auth API's limit).
+- Up to 16 cameras per streamer, Blink's, GoPro's, Reolink's and USB ones
+  together (the auth API's limit).
 - **Only the leading streamer fetches.** A camera is added to one
   streamer: when another takes the lead, the section (on Leader) shows the
-  new leader, without it, and the camera is added again there.
+  new leader, without it, and the camera is added again there. A camera
+  reached by USB or on its own Wi-Fi is tied to one Pi, and is fetched
+  only while that Pi leads ([Streamer
+  leadership](streamer-leader.md#known-limitations)).

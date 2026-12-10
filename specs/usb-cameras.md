@@ -43,7 +43,9 @@ for a premium profile with cloud sync, not in DEV:
   a dropdown whose default is **Leader (<device>)**, the profile's
   [leading streamer](streamer-leader.md), then the profile's Linux
   devices. Picking one keeps it **for USB cameras only**
-  (`IntegrationsConfig`, `usbcam`). Only the leading streamer fetches.
+  (`IntegrationsConfig`, `usbcam`). Only the leading streamer fetches: a
+  camera plugged into a streamer that doesn't lead is neither detected
+  nor fetched until that one leads.
 - **Its USB cameras**, from its status: each camera's name and device ID,
   its model and serial number, then when its videos were last fetched,
   why they can't be ("Can't fetch: the camera is busy: …", "Can't fetch:
@@ -80,7 +82,9 @@ for a premium profile with cloud sync, not in DEV:
 
 The `usbcam` package
 ([usbcam.go](../presence_streamer/internal/usbcam/usbcam.go)), started by
-`main_usbcams.go`, while the streamer leads; on unless `--usbcam off`
+`main_usbcams.go`, while the streamer
+[leads](streamer-leader.md#on-the-streamer) the profile's streamers (its
+own recording goes on, leading or not); on unless `--usbcam off`
 (`PRESENCE_STREAMER_USBCAM`). `--gphoto2` names the command (`gphoto2`),
 `--usbcam-every` how often videos are fetched (2m).
 
@@ -101,7 +105,7 @@ The `usbcam` package
   in `usbcam-state.json` (mode 600, the state folder) with the model and
   its mode: `unattended` as sent, **on** when not said (a new camera), or
   as it was (one added again). Cameras added before the mode existed are
-  **unattended too**, as none was stored off. The
+  **unattended too**, as none was stored off. While it leads, the
   cameras' IDs go with the streamer's credentials requests, as Blink's,
   GoPro's and Reolink's do, so they join the profile's devices at once
   (`Session.Register`). A camera can be added while unplugged (its serial
@@ -286,4 +290,10 @@ with a still-image interface only (`ID_USB_INTERFACES` `*:06????:*`):
   Videos from before the camera was added (the backfill) and photos stay
   on the camera.
 - Up to 16 cameras per streamer, Blink's, GoPro's, Reolink's and USB ones
-  together (the auth API's limit). Only the leading streamer fetches.
+  together (the auth API's limit).
+- **Only the leading streamer fetches.** A USB camera is plugged into one
+  streamer, and the leader is the one with the most memory, not the one
+  with the camera: plugged into a streamer that doesn't lead, it isn't
+  fetched and, unattended, its card isn't emptied, until that streamer
+  leads. Plug it into the leader (the profile view's device list labels
+  it).

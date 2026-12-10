@@ -794,7 +794,8 @@ class ProfileDevices extends StatelessWidget {
       (shown?.call(device.id) ?? true);
 
   /// The profile's leading streamer, labelled "leader": the one streamer
-  /// that streams to the cloud ([DeviceSlots.leader]).
+  /// that collects from the cameras that can't stream by themselves
+  /// ([DeviceSlots.leader]).
   final String? leader;
 
   /// The devices whose events are hidden here (past the plan's limit),

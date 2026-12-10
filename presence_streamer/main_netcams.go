@@ -14,11 +14,12 @@ import (
 )
 
 // startNetcam starts a kind's loop (GoPro's, Reolink's; specs/gopro.md,
-// specs/reolink.md): it looks for the app's requests in this streamer's
-// folder, and fetches each camera's new videos into a pipeline of its own,
-// as a device of its own; os is what its events say. It returns its
-// cameras' device IDs, which join the profile's devices at each renewal,
-// and run, which starts the loop.
+// specs/reolink.md) for a term of collecting ([startTerm]: ctx and wg are
+// the term's, cancel the whole streamer's): it looks for the app's requests
+// in this streamer's folder, and fetches each camera's new videos into a
+// pipeline of its own, as a device of its own; os is what its events say.
+// It returns its cameras' device IDs, which join the profile's devices at
+// each renewal, and run, which starts the loop.
 func startNetcam(ctx context.Context, kind netcam.Kind, os string, every time.Duration, o *options,
 	deviceID string, key []byte, sess *session.Session, folder *rclone.Folder, base *stream.Streamer,
 	wg *sync.WaitGroup, cancel context.CancelCauseFunc, logf func(string, ...any)) (cameras func() []string, run func()) {

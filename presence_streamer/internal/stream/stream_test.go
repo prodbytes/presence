@@ -537,6 +537,45 @@ func TestTrim(t *testing.T) {
 	}
 }
 
+// The spools of the cameras a streamer collects from are folders in its own:
+// what waits there (a former leader's unsent clips, until it leads again)
+// isn't the own pipeline's, and must not make it delete its own chunks.
+func TestTrimLeavesTheCamerasSpoolsOut(t *testing.T) {
+	b := &bucket{objects: map[string][]byte{}}
+	s, spool := streamer(t, b, "empty")
+	camera := filepath.Join(spool, "gopro", "calm_quiet_camera")
+	if err := os.MkdirAll(camera, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clip := filepath.Join(camera, "rec-gopro-20260926T110000.mp4")
+	if err := os.WriteFile(clip, make([]byte, 3000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(spool, "rec-20260926T120000.mp4")
+	if err := os.WriteFile(own, make([]byte, 100), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.MaxSpool = 2048
+	s.Trim([]string{own})
+	for _, kept := range []string{own, clip} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Errorf("%s deleted: %v", kept, err)
+		}
+	}
+
+	// Its own files still count: past the cap, the chunk goes.
+	if err := os.WriteFile(own+".sealed", make([]byte, 2000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.Trim([]string{own})
+	if _, err := os.Stat(own); err == nil {
+		t.Error("the own chunk kept past the cap")
+	}
+	if _, err := os.Stat(clip); err != nil {
+		t.Errorf("the camera's clip deleted: %v", err)
+	}
+}
+
 func TestSettingsCarryTheKey(t *testing.T) {
 	b := &bucket{objects: map[string][]byte{}}
 	s, _ := streamer(t, b, "empty")

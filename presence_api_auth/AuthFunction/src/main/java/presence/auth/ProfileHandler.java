@@ -53,7 +53,9 @@ import static presence.auth.Http.response;
  *       "devices"}};</li>
  *   <li>{@code POST /api/auth/profile/stream-lease} and {@code POST
  *       /api/auth/stream/lease}: a streamer's leadership ({@link
- *       #streamLease}), signed in with Google or with its stream key;</li>
+ *       #streamLease}: whether it's the one that collects from the
+ *       profile's cameras that can't stream by themselves), signed in with
+ *       Google or with its stream key;</li>
  *   <li>{@code GET /api/auth/profile}: the caller's profile, made (and
  *       linked to the caller) at its first sign-in, as {@code {"profile",
  *       "shared": [...], "accounts": [{email, owner, current}]}}: {@code
@@ -309,12 +311,16 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
 
     /**
      * How long a leading streamer may go unheard (no lease, no credentials)
-     * before another of the profile's streamers takes its place. Leaders
-     * renew their lease every 5 minutes.
+     * before another of the profile's streamers takes its place, and
+     * collects in its stead. Streamers ask for their lease every 5 minutes,
+     * which renews the leader's.
      */
     static final Duration LEADER_SILENCE = Duration.ofHours(1);
 
-    /** The most cameras one streamer streams for (its Blink, GoPro and Reolink cameras). */
+    /**
+     * The most cameras one streamer collects from (the Blink, GoPro, Reolink
+     * and USB cameras it fetches the videos of while it leads).
+     */
     static final int MAX_STREAMED_DEVICES = 16;
 
     /** The longest device ID taken. */
@@ -325,7 +331,7 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
 
     /**
      * The longest body a streamer sends: its profile, its device and every
-     * camera it may stream for, a space between them.
+     * camera it may collect from, a space between them.
      */
     static final int MAX_STREAM_BODY = MAX_PROFILE_ID + (1 + MAX_STREAMED_DEVICES) * (MAX_DEVICE_ID + 1);
 
@@ -476,7 +482,9 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
         var admin = granted.contains(Roles.ADMIN);
         var token = backend.openIdToken(profile.identityId(), profile.id(), tier, admin);
         backend.allowLiveSync(profile.identityId());
-        return response(200, credentialsAnswer(profile, token, premium, limit, devices, ""));
+        // Phones never lead: they only read the leader, for the device list.
+        return response(200, credentialsAnswer(profile, token, premium, limit, devices,
+                leaderJson(profile.id()), ""));
     }
 
     /**
@@ -503,16 +511,21 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
                 + ",\"deviceLimit\":" + limit + ",\"devices\":" + devicesJson(devices) + "}");
     }
 
-    /** {@code POST /api/auth/credentials}'s answer, with {@code extra} fields at the end. */
+    /**
+     * {@code POST /api/auth/credentials}'s answer, with the {@code leader}
+     * fields ({@link #leaderJson}; the caller reads or claims the leader,
+     * once, so the fields about it agree) and {@code extra} fields at the
+     * end.
+     */
     private String credentialsAnswer(Profiles.Profile profile, String token, boolean premium, int deviceLimit,
-                                     List<String> devices, String extra) {
+                                     List<String> devices, String leader, String extra) {
         return "{\"identityId\":" + Json.string(profile.identityId())
                 + ",\"token\":" + Json.string(token)
                 + ",\"deviceLimit\":" + deviceLimit
                 + ",\"devices\":" + devicesJson(devices)
                 + ",\"tier\":" + Json.string(premium ? PREMIUM : FREE)
                 + (bucket == null ? "" : ",\"bucket\":" + Json.string(bucket))
-                + leaderJson(profile.id())
+                + leader
                 + extra
                 + backend.credentials(profile.identityId()).map(c -> ",\"credentials\":" + c).orElse("") + "}";
     }
@@ -609,23 +622,27 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
      * {@code POST /api/auth/stream/credentials}, the streamer's, with no
      * Google token: {@code Authorization: Bearer <stream key>} and the body
      * {@code <profile ID> <device ID> [<camera device ID>...]}: the device
-     * IDs after its own are the cameras it streams for (Blink, GoPro and Reolink cameras, up
-     * to {@link #MAX_STREAMED_DEVICES}), which join the profile's devices
-     * too, under its key. When the key is the device's, the
-     * profile's credentials, as {@code POST /api/auth/credentials} answers
-     * them for that device, by the profile owner's roles, with
-     * {@code "userId"}, the Google {@code sub} of who made the key. Any
-     * mismatch is the same 401. Streamers are Premium's: a 403 when the
-     * owner isn't premium (or pro), and when the streamer is past the
-     * plan's device limit (its cameras past it only get hidden).
+     * IDs after its own are the cameras it collects from (Blink, GoPro,
+     * Reolink and USB cameras, up to {@link #MAX_STREAMED_DEVICES}), which
+     * join the profile's devices too, under its key. When the key is the
+     * device's, the profile's credentials, as {@code POST
+     * /api/auth/credentials} answers them for that device, by the profile
+     * owner's roles, with {@code "userId"}, the Google {@code sub} of who
+     * made the key. Any mismatch is the same 401. Streamers are Premium's:
+     * a 403 when the owner isn't premium (or pro), and when the streamer is
+     * past the plan's device limit (its cameras past it only get hidden).
      *
-     * <p>Only the profile's leading streamer streams: asking claims the
-     * leadership when the profile has no leader, its leader has been
-     * silent for {@link #LEADER_SILENCE}, or it has less memory than the
-     * streamer says ({@link Http#memory}, {@link #claimLeader}). Another
-     * streamer gets a 409, {@code "reason": "notLeader"}, with the leader
-     * ({@link #leaderJson}), and no credentials; it waits, asking {@link
-     * #STREAM_LEASE}.
+     * <p>Every streamer of the profile gets the credentials, and streams
+     * its own camera with them. One of them leads: it's the one that also
+     * collects the videos of the cameras that can't stream by themselves.
+     * Asking claims the leadership when the profile has no leader, its
+     * leader has been silent for {@link #LEADER_SILENCE}, or it has less
+     * memory than the streamer says ({@link Http#memory}, {@link
+     * #claimLeader}). The answer says who leads after, {@code
+     * "streamLeader"} ({@link #leaderJson}), and, after it, {@code
+     * "leader": true|false}: whether that's this streamer. Both are that
+     * one claim's, so they can't disagree. A streamer learns that it leads
+     * (or no longer does) there and from {@link #STREAM_LEASE}.
      */
     private APIGatewayV2HTTPResponse streamCredentials(String key, String body, long memory) {
         if (!configured) {
@@ -639,7 +656,8 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
         var device = streamer.device();
         var limit = deviceLimit(streamer.owner());
         var devices = profiles.store().addDevice(profile.id(), device, MAX_DEVICES);
-        // The cameras it streams for (Blink's, GoPro's, Reolink's): devices of the profile too.
+        // The cameras it collects from (Blink's, GoPro's, Reolink's, USB
+        // ones): devices of the profile too.
         for (var camera : streamer.cameras()) {
             if (!camera.equals(device)) {
                 devices = profiles.store().addDevice(profile.id(), camera, MAX_DEVICES);
@@ -648,23 +666,27 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
         if (!withinLimit(device, devices, limit)) {
             return pastLimit(limit, devices);
         }
+        // Leading or not, it streams: the leader is only the one that
+        // collects. No leader after the claim (the one that kept this
+        // streamer out was deleted meanwhile) isn't this one leading: its
+        // next lease claims the place.
         var leader = claimLeader(profile.id(), device, memory);
-        if (leader == null || !leader.device().equals(device)) {
-            return response(409, "{\"error\":\"another streamer leads this profile\",\"reason\":\"notLeader\""
-                    + leaderJson(leader) + "}");
-        }
+        var leads = leader != null && leader.device().equals(device);
         var token = backend.openIdToken(profile.identityId(), profile.id(), PREMIUM, false);
         backend.allowLiveSync(profile.identityId());
         var subject = streamer.key().subject();
         return response(200, credentialsAnswer(profile, token, true, limit, devices,
+                leaderJson(leader) + ",\"leader\":" + leads,
                 subject == null ? "" : ",\"userId\":" + Json.string(subject)));
     }
 
     /**
      * {@code POST /api/auth/stream/lease}: the leadership of the streamer
      * whose key it is (the body as {@link #streamCredentials}'s; cameras
-     * are ignored), which a leading streamer renews every few minutes and
-     * a waiting one asks for ({@link #streamLease}).
+     * are ignored), which every streamer asks for every few minutes
+     * ({@link #streamLease}): the leading one renews it and goes on
+     * collecting, another learns when the place is its own. Both stream
+     * their own camera meanwhile.
      */
     private APIGatewayV2HTTPResponse streamLease(String key, String body, long memory) {
         if (!configured) {
@@ -701,8 +723,9 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
     }
 
     /**
-     * A streamer's lease: {@code device} leads the profile when it led
-     * already, the profile had no leader, the leader was silent for
+     * A streamer's lease: {@code device} leads the profile (it's the one
+     * that collects from the cameras that can't stream by themselves) when
+     * it led already, the profile had no leader, the leader was silent for
      * {@link #LEADER_SILENCE}, or it has more {@code memory} than the
      * leader ({@link #claimLeader}); it's then seen now. Only a device
      * among the profile's devices, within the plan's limit, can lead (403
@@ -739,8 +762,8 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
 
     /**
      * {@code ,"streamLeader":{"device","seenAt"}} (epoch milliseconds), the
-     * profile's leading streamer, which the app labels in its device list;
-     * nothing without one.
+     * profile's leading streamer (the one that collects), which the app
+     * labels in its device list; nothing without one.
      */
     static String leaderJson(Profiles.Leader leader) {
         if (leader == null) {

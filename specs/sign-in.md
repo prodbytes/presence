@@ -293,8 +293,9 @@ Signing in unlocks the navigation; there's no separate sign-in screen:
     (`ProfileDevices.deviceIdSize`) on one line beside its presence dot,
     scaled down to fit when it's still too long (at a large system font)
     rather than broken mid-word; "this device", "leader" (the profile's
-    leading streamer, `DeviceSlots.leader`, in the accent color, with a
-    tooltip: [Streamer leadership](streamer-leader.md)) and "hidden" go under it in
+    leading streamer, the one that collects from the cameras that can't
+    stream by themselves, `DeviceSlots.leader`, in the accent color, with a
+    tooltip: [Streamer leadership](streamer-leader.md#in-the-app)) and "hidden" go under it in
     `bodySmall` (12 sp), its details in `labelSmall` (11 sp), its OS icon 16
     px; with access the ID is
     in the accent color and a tap **shows the device's events**: the

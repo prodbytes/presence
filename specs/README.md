@@ -255,12 +255,15 @@ their data.
   --device-id … --key …` (the account sheet makes it to copy). Chunks without motion (5 % or
   less, the app's score) are deleted on the Pi before any upload; a Pi
   under 2 GB of memory has the cloud search its chunks (presence_ingest, a
-  Python Lambda the bucket notifies). No live sync yet.
-- [Streamer leadership](streamer-leader.md): at most one of a profile's
-  streamers, the leader, streams to the cloud; the others wait, recording
-  nothing, until the auth API grants them the lead (a lease every 5
-  minutes); a leader offline for more than an hour, or deleted, is
-  replaced by a waiting one. The profile view labels the leader.
+  Python Lambda the bucket notifies). It's on live sync, as an
+  always-connected device.
+- [Streamer leadership](streamer-leader.md): every streamer of a profile
+  streams its own camera; one of them, the leader (the auth API grants
+  it, to the one with the most memory, by a lease every 5 minutes), also
+  collects the videos of the cameras that can't stream by themselves
+  (Blink, GoPro, Reolink and USB cameras). A leader offline for more than
+  an hour, or deleted, is replaced by another, which collects in its
+  stead. The profile view labels the leader.
 
 **Backend**
 

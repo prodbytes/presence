@@ -135,7 +135,8 @@ owned by `CloudSync`:
 ### The streamer
 
 A [streamer](streamer.md#live-sync) (`presence-streamer`, a Raspberry Pi,
-Go) is on live sync too while it leads its profile, as an always-connected
+Go) is on live sync too, whether it [leads](streamer-leader.md) its
+profile's streamers or not, as an always-connected
 device: a clean session as `<identityId>-<deviceId>-<session>`, reconnecting
 and renewing as above. It **publishes** each event it stores, once it's in
 the bucket, in the format below (without `clip`: its profile is premium),

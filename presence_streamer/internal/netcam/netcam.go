@@ -1,6 +1,7 @@
 // Package netcam makes cameras on the streamer's network Presence devices
 // (specs/gopro.md, specs/reolink.md): one streamer of the profile, the one
-// the app's Settings pick, reaches each camera with its own HTTP API (a
+// the app's Settings pick, while it leads the profile's streamers
+// (specs/streamer-leader.md), reaches each camera with its own HTTP API (a
 // Kind: GoPro's, Reolink's) and fetches the videos it recorded. Every camera
 // becomes a device of its own, with an ID made here, whose videos go
 // through the same chunk pipeline as the Pi's own recordings.

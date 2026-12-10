@@ -2,8 +2,9 @@
 // devices (specs/usb-cameras.md): still-image cameras (USB interface class
 // 6, PTP or MTP: a GoPro HERO5 to HERO8, most digital cameras), reached
 // with libgphoto2's `gphoto2` command, no network and no address. One
-// streamer of the profile, the one the app's Settings pick, detects the
-// cameras plugged into it, and fetches the videos each one added recorded.
+// streamer of the profile, the one the app's Settings pick, while it leads
+// the profile's streamers (specs/streamer-leader.md), detects the cameras
+// plugged into it, and fetches the videos each one added recorded.
 // Every camera added becomes a device of its own, with an ID made here,
 // whose videos are cut into chunks (ffmpeg, copied) that go through the
 // same chunk pipeline as the Pi's own recordings. A camera is known by its

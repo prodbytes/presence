@@ -212,7 +212,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get authLeaderTooltip =>
-      'El streamer líder del perfil: el único que transmite a la nube. Los demás esperan, y uno toma su lugar cuando lleva una hora sin conexión.';
+      'El streamer líder del perfil: el que recoge los videos de las cámaras que no pueden transmitir por sí solas (Blink, GoPro, Reolink y cámaras USB). Cada streamer transmite su propia cámara. Otro toma su lugar cuando lleva una hora sin conexión.';
 
   @override
   String get authLinkAnother => 'Vincular otra cuenta';

@@ -63,8 +63,9 @@ class DeviceSlots {
   final List<String> devices;
 
   /// The profile's leading streamer (the auth API's `streamLeader`): the
-  /// one of its streamers that streams to the cloud while the others wait;
-  /// null without one.
+  /// one of its streamers that collects from the cameras that can't stream
+  /// by themselves (Blink, GoPro, Reolink, USB), while every streamer
+  /// streams its own camera; null without one.
   final String? leader;
 
   /// The auth API's answer's `deviceLimit` and `devices`; null when it has

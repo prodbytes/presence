@@ -247,8 +247,11 @@ are **hidden**, and the user is asked to upgrade: a free one to
   token. An empty body (an older app, which names no device) gets
   credentials only while the profile lists no more devices than its
   limit, since it might be one past it. The [streamer](streamer.md)'s
-  `POST /api/auth/stream/credentials` checks its own device the same way
-  (its Blink cameras are listed, and only hidden when past the limit).
+  `POST /api/auth/stream/credentials` checks its own device the same way.
+  Every streamer of the profile asks there, [leading](streamer-leader.md)
+  or not, so each takes a place among the devices; the cameras the
+  leading one collects from (Blink, GoPro, Reolink, USB) are listed, and
+  only hidden when past the limit.
 - **In the app**, that 403 is a `CognitoException` carrying the slots
   (`pastDeviceLimit`, `deviceSlots`). Cloud sync stops on it as on any
   refusal, without trying again by itself (until sign-in, **Retry**, or a

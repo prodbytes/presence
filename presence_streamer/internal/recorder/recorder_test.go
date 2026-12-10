@@ -145,13 +145,17 @@ func TestRecordsChunks(t *testing.T) {
 	// it's writing.
 	var during []string
 	var all int
+	looked := make(chan struct{})
 	time.AfterFunc(2500*time.Millisecond, func() {
+		defer close(looked)
 		during = segments.Finished()
 		all = len(chunks(spool))
 	})
 	if err := Run(ctx, c, segments, t.Logf); err != nil {
 		t.Fatal(err)
 	}
+	// Read only once the look mid-way is over (go test -race).
+	<-looked
 	if len(during) == 0 || len(during) != all-1 {
 		t.Fatalf("mid-way: %d finished of %d", len(during), all)
 	}

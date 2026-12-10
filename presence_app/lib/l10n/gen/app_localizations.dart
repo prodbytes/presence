@@ -403,7 +403,7 @@ abstract class AppLocalizations {
   /// No description provided for @authLeaderTooltip.
   ///
   /// In en, this message translates to:
-  /// **'The profile\'s leading streamer: the only one that streams to the cloud. The others wait, and one takes its place when it\'s been offline for an hour.'**
+  /// **'The profile\'s leading streamer: the one that collects the videos of cameras that can\'t stream by themselves (Blink, GoPro, Reolink and USB cameras). Every streamer streams its own camera. Another takes its place when it\'s been offline for an hour.'**
   String get authLeaderTooltip;
 
   /// No description provided for @authLinkAnother.

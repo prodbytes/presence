@@ -265,7 +265,7 @@ class ProfileTest {
         assertEquals("{\"identityId\":\"us-east-1:work\",\"token\":\"token-for-us-east-1:work\","
                 + "\"deviceLimit\":25,\"devices\":[\"calm_quiet_otter\"],\"tier\":\"premium\","
                 + "\"streamLeader\":{\"device\":\"calm_quiet_otter\",\"seenAt\":" + NOW.toEpochMilli() + "},"
-                + "\"userId\":\"work\"}", response.getBody());
+                + "\"leader\":true,\"userId\":\"work\"}", response.getBody());
         assertEquals("premium", tiers.getLast());
         assertEquals(false, admins.getLast());
     }
@@ -376,24 +376,35 @@ class ProfileTest {
     }
 
     @Test
-    void onlyOneStreamerLeadsAndOnlyTheLeaderGetsCredentials() {
+    void everyStreamerGetsCredentialsAndOnlyOneLeads() {
         rbacr.put("julio@nu01.com", Set.of("premium"));
         googleIdentities.put("tok-work", "us-east-1:work");
         var first = streamKeyFor("work", "julio@nu01.com", "calm_quiet_otter");
         var second = streamKeyFor("work", "julio@nu01.com", "brave_little_lamp");
 
         // The first to ask leads.
-        assertEquals(200, profiles.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null)
-                .getStatusCode());
+        var leader = profiles.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null);
+        assertEquals(200, leader.getStatusCode(), leader.getBody());
+        assertTrue(leader.getBody().contains("\"streamLeader\":{\"device\":\"calm_quiet_otter\",\"seenAt\":"
+                + NOW.toEpochMilli() + "},\"leader\":true,"), leader.getBody());
+        // The second doesn't lead, and streams all the same: the profile's
+        // credentials, with who leads.
         var issued = tokensIssued.size();
-        var standby = profiles.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null);
-        assertEquals(409, standby.getStatusCode(), standby.getBody());
-        assertEquals("{\"error\":\"another streamer leads this profile\",\"reason\":\"notLeader\","
-                + "\"streamLeader\":{\"device\":\"calm_quiet_otter\",\"seenAt\":" + NOW.toEpochMilli() + "}}",
-                standby.getBody());
-        assertEquals(issued, tokensIssued.size());
-        // It's a device of the profile all the same, waiting.
+        var allowed = liveSyncAllowed.size();
+        var other = profiles.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null);
+        assertEquals(200, other.getStatusCode(), other.getBody());
+        assertEquals("{\"identityId\":\"us-east-1:work\",\"token\":\"token-for-us-east-1:work\","
+                + "\"deviceLimit\":25,\"devices\":[\"calm_quiet_otter\",\"brave_little_lamp\"],"
+                + "\"tier\":\"premium\","
+                + "\"streamLeader\":{\"device\":\"calm_quiet_otter\",\"seenAt\":" + NOW.toEpochMilli() + "},"
+                + "\"leader\":false,\"userId\":\"work\"}", other.getBody());
+        assertEquals(issued + 1, tokensIssued.size());
+        assertEquals("premium", tiers.getLast());
+        assertEquals(false, admins.getLast());
+        assertEquals(allowed + 1, liveSyncAllowed.size());
+        // It's a device of the profile, and the first still leads.
         assertTrue(store.devices("profile_1").contains("brave_little_lamp"));
+        assertEquals("calm_quiet_otter", store.leader("profile_1").device());
 
         // The lease says the same, to each.
         var lease = profiles.handleRequest(leaseCall(second, "profile_1 brave_little_lamp"), null);
@@ -406,13 +417,56 @@ class ProfileTest {
         // The phones' credentials name the leader, for the device list.
         var phone = profiles.handleRequest(call("POST /api/auth/credentials", "work", "julio@nu01.com",
                 "swift_gentle_fox"), null);
+        assertEquals(200, phone.getStatusCode(), phone.getBody());
         assertTrue(phone.getBody().contains("\"streamLeader\":{\"device\":\"calm_quiet_otter\","),
                 phone.getBody());
-        // Phones never lead.
+        // Phones never lead: their answer doesn't say whether they do.
+        assertFalse(phone.getBody().contains("\"leader\""), phone.getBody());
         assertEquals("calm_quiet_otter", store.leader("profile_1").device());
         // A lease takes the stream key, as the credentials do.
         assertEquals(401, profiles.handleRequest(leaseCall(first, "profile_1 brave_little_lamp"), null)
                 .getStatusCode());
+    }
+
+    @Test
+    void aStreamerThatDoesntLeadGetsCredentialsAndThePhonesAnswerHasNoLeaderField() {
+        rbacr.put("julio@nu01.com", Set.of("premium"));
+        googleIdentities.put("tok-work", "us-east-1:work");
+        var first = streamKeyFor("work", "julio@nu01.com", "calm_quiet_otter");
+        var second = streamKeyFor("work", "julio@nu01.com", "brave_little_lamp");
+        profiles.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null);
+
+        // Later, so the leader's time is its own claim's, not this request's.
+        clock = Clock.fixed(NOW.plusSeconds(600), ZoneOffset.UTC);
+        var later = handler(true);
+        var other = later.handleRequest(streamerCall(second, "profile_1 brave_little_lamp swift_gentle_fox"),
+                null);
+        assertEquals(200, other.getStatusCode(), other.getBody());
+        assertTrue(other.getBody().contains("\"token\":\"token-for-us-east-1:work\","), other.getBody());
+        assertTrue(other.getBody().contains("\"streamLeader\":{\"device\":\"calm_quiet_otter\",\"seenAt\":"
+                + NOW.toEpochMilli() + "},\"leader\":false,\"userId\":\"work\"}"), other.getBody());
+        // The cameras it names join the profile's devices, leading or not.
+        assertTrue(other.getBody().contains(
+                "\"devices\":[\"calm_quiet_otter\",\"brave_little_lamp\",\"swift_gentle_fox\"]"),
+                other.getBody());
+        // Asking didn't renew the leader's lease for it, or take its place.
+        assertEquals(new Profiles.Leader("calm_quiet_otter", NOW, 0), store.leader("profile_1"));
+
+        // The phones' route says who leads, and nothing about leading itself.
+        var phone = later.handleRequest(call("POST /api/auth/credentials", "work", "julio@nu01.com",
+                "bright_tiny_wren"), null);
+        assertEquals(200, phone.getStatusCode(), phone.getBody());
+        assertTrue(phone.getBody().contains("\"token\":"), phone.getBody());
+        assertTrue(phone.getBody().endsWith(",\"streamLeader\":{\"device\":\"calm_quiet_otter\",\"seenAt\":"
+                + NOW.toEpochMilli() + "}}"), phone.getBody());
+        assertFalse(phone.getBody().contains("\"leader\""), phone.getBody());
+        // Neither does it without a leader at all.
+        later.handleRequest(call("POST /api/auth/profile/devices/remove", "work", "julio@nu01.com",
+                "calm_quiet_otter"), null);
+        phone = later.handleRequest(call("POST /api/auth/credentials", "work", "julio@nu01.com",
+                "bright_tiny_wren"), null);
+        assertEquals(200, phone.getStatusCode(), phone.getBody());
+        assertFalse(phone.getBody().toLowerCase().contains("leader"), phone.getBody());
     }
 
     @Test
@@ -429,18 +483,51 @@ class ProfileTest {
         var later = handler(true);
         assertTrue(later.handleRequest(leaseCall(second, "profile_1 brave_little_lamp"), null).getBody()
                 .startsWith("{\"leader\":false,"));
-        // Longer: the waiting streamer takes its place.
+        var still = later.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null);
+        assertEquals(200, still.getStatusCode(), still.getBody());
+        assertTrue(still.getBody().contains("\"streamLeader\":{\"device\":\"calm_quiet_otter\",\"seenAt\":"
+                + NOW.toEpochMilli() + "},\"leader\":false,"), still.getBody());
+        // Longer: the other streamer takes its place.
         clock = Clock.fixed(NOW.plus(ProfileHandler.LEADER_SILENCE).plusSeconds(1), ZoneOffset.UTC);
         later = handler(true);
         var takeover = later.handleRequest(leaseCall(second, "profile_1 brave_little_lamp"), null);
         assertTrue(takeover.getBody().startsWith("{\"leader\":true,"), takeover.getBody());
-        assertEquals(200, later.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null)
-                .getStatusCode());
-        // The old leader, back, waits.
-        assertEquals(409, later.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null)
-                .getStatusCode());
+        var taker = later.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null);
+        assertEquals(200, taker.getStatusCode(), taker.getBody());
+        assertTrue(taker.getBody().contains("\"streamLeader\":{\"device\":\"brave_little_lamp\",\"seenAt\":"
+                + clock.millis() + "},\"leader\":true,"), taker.getBody());
+        // The old leader, back, streams and no longer leads.
+        var issued = tokensIssued.size();
+        var former = later.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null);
+        assertEquals(200, former.getStatusCode(), former.getBody());
+        assertTrue(former.getBody().contains("\"token\":\"token-for-us-east-1:work\","), former.getBody());
+        assertTrue(former.getBody().contains("\"streamLeader\":{\"device\":\"brave_little_lamp\",\"seenAt\":"
+                + clock.millis() + "},\"leader\":false,"), former.getBody());
+        assertEquals(issued + 1, tokensIssued.size());
         assertTrue(later.handleRequest(leaseCall(first, "profile_1 calm_quiet_otter"), null).getBody()
                 .startsWith("{\"leader\":false,"));
+    }
+
+    @Test
+    void aSilentLeadersPlaceIsTakenByTheCredentialsRequestToo() {
+        rbacr.put("julio@nu01.com", Set.of("premium"));
+        googleIdentities.put("tok-work", "us-east-1:work");
+        var first = streamKeyFor("work", "julio@nu01.com", "calm_quiet_otter");
+        var second = streamKeyFor("work", "julio@nu01.com", "brave_little_lamp");
+        profiles.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null);
+
+        // Asking for credentials claims the lead as the lease does.
+        clock = Clock.fixed(NOW.plus(ProfileHandler.LEADER_SILENCE).plusSeconds(1), ZoneOffset.UTC);
+        var later = handler(true);
+        var taker = later.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null);
+        assertEquals(200, taker.getStatusCode(), taker.getBody());
+        assertTrue(taker.getBody().contains("\"streamLeader\":{\"device\":\"brave_little_lamp\",\"seenAt\":"
+                + clock.millis() + "},\"leader\":true,"), taker.getBody());
+        var former = later.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null);
+        assertEquals(200, former.getStatusCode(), former.getBody());
+        assertTrue(former.getBody().contains("\"streamLeader\":{\"device\":\"brave_little_lamp\","),
+                former.getBody());
+        assertTrue(former.getBody().contains(",\"leader\":false,"), former.getBody());
     }
 
     @Test
@@ -452,29 +539,50 @@ class ProfileTest {
         var alike = streamKeyFor("work", "julio@nu01.com", "swift_gentle_fox");
         var old = streamKeyFor("work", "julio@nu01.com", "quiet_little_owl");
         // An older streamer, saying no memory, leads first.
-        assertEquals(200, profiles.handleRequest(streamerCall(old, "profile_1 quiet_little_owl"), null)
-                .getStatusCode());
+        var oldest = profiles.handleRequest(streamerCall(old, "profile_1 quiet_little_owl"), null);
+        assertEquals(200, oldest.getStatusCode(), oldest.getBody());
+        assertTrue(oldest.getBody().contains(",\"leader\":true,"), oldest.getBody());
         // Any streamer that says its memory takes its place.
-        assertEquals(200, profiles.handleRequest(withMemory(streamerCall(small, "profile_1 calm_quiet_otter"),
-                "512000000"), null).getStatusCode());
+        var smaller = profiles.handleRequest(withMemory(streamerCall(small, "profile_1 calm_quiet_otter"),
+                "512000000"), null);
+        assertEquals(200, smaller.getStatusCode(), smaller.getBody());
+        assertTrue(smaller.getBody().contains("\"streamLeader\":{\"device\":\"calm_quiet_otter\","),
+                smaller.getBody());
+        assertTrue(smaller.getBody().contains(",\"leader\":true,"), smaller.getBody());
         assertTrue(profiles.handleRequest(leaseCall(old, "profile_1 quiet_little_owl"), null).getBody()
                 .startsWith("{\"leader\":false,"));
         assertEquals(512_000_000L, store.leader("profile_1").memory());
 
-        // More memory takes the lead; the smaller one, back, waits.
+        // More memory takes the lead; the smaller one, back, streams and
+        // no longer leads.
         var takeover = profiles.handleRequest(withMemory(streamerCall(big, "profile_1 brave_little_lamp"),
                 "4000000000"), null);
         assertEquals(200, takeover.getStatusCode(), takeover.getBody());
+        assertTrue(takeover.getBody().contains("\"streamLeader\":{\"device\":\"brave_little_lamp\","),
+                takeover.getBody());
+        assertTrue(takeover.getBody().contains(",\"leader\":true,"), takeover.getBody());
         var replaced = profiles.handleRequest(withMemory(leaseCall(small, "profile_1 calm_quiet_otter"),
                 "512000000"), null);
         assertTrue(replaced.getBody().startsWith("{\"leader\":false,\"streamLeader\":{\"device\":"
                 + "\"brave_little_lamp\","), replaced.getBody());
-        assertEquals(409, profiles.handleRequest(withMemory(streamerCall(small, "profile_1 calm_quiet_otter"),
-                "512000000"), null).getStatusCode());
+        var issued = tokensIssued.size();
+        var former = profiles.handleRequest(withMemory(streamerCall(small, "profile_1 calm_quiet_otter"),
+                "512000000"), null);
+        assertEquals(200, former.getStatusCode(), former.getBody());
+        assertTrue(former.getBody().contains("\"token\":\"token-for-us-east-1:work\","), former.getBody());
+        assertTrue(former.getBody().contains("\"streamLeader\":{\"device\":\"brave_little_lamp\","),
+                former.getBody());
+        assertTrue(former.getBody().contains(",\"leader\":false,"), former.getBody());
+        assertEquals(issued + 1, tokensIssued.size());
 
         // As much memory keeps the leader: no taking turns.
-        assertEquals(409, profiles.handleRequest(withMemory(streamerCall(alike, "profile_1 swift_gentle_fox"),
-                "4000000000"), null).getStatusCode());
+        var same = profiles.handleRequest(withMemory(streamerCall(alike, "profile_1 swift_gentle_fox"),
+                "4000000000"), null);
+        assertEquals(200, same.getStatusCode(), same.getBody());
+        assertTrue(same.getBody().contains("\"streamLeader\":{\"device\":\"brave_little_lamp\","),
+                same.getBody());
+        assertTrue(same.getBody().contains(",\"leader\":false,"), same.getBody());
+        assertEquals("brave_little_lamp", store.leader("profile_1").device());
         // Neither does saying none, or junk.
         for (var junk : List.of("", "lots", "-1", "9".repeat(17), Long.toString(Http.MAX_MEMORY + 1))) {
             assertTrue(profiles.handleRequest(withMemory(leaseCall(alike, "profile_1 swift_gentle_fox"), junk),
@@ -502,20 +610,52 @@ class ProfileTest {
         profiles.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null);
         profiles.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null);
 
-        // Deleting a waiting streamer leaves the leader.
+        // Deleting a streamer that doesn't lead leaves the leader.
         var removed = profiles.handleRequest(call("POST /api/auth/profile/devices/remove", "work",
                 "julio@nu01.com", "brave_little_lamp"), null);
         assertTrue(removed.getBody().contains("\"streamLeader\":{\"device\":\"calm_quiet_otter\","),
                 removed.getBody());
         var third = streamKeyFor("work", "julio@nu01.com", "swift_gentle_fox");
-        assertEquals(409, profiles.handleRequest(streamerCall(third, "profile_1 swift_gentle_fox"), null)
-                .getStatusCode());
+        var other = profiles.handleRequest(streamerCall(third, "profile_1 swift_gentle_fox"), null);
+        assertEquals(200, other.getStatusCode(), other.getBody());
+        assertTrue(other.getBody().contains("\"token\":\"token-for-us-east-1:work\","), other.getBody());
+        assertTrue(other.getBody().contains("\"streamLeader\":{\"device\":\"calm_quiet_otter\","),
+                other.getBody());
+        assertTrue(other.getBody().contains(",\"leader\":false,"), other.getBody());
         // Deleting the leader: the next to ask leads, at once.
         removed = profiles.handleRequest(call("POST /api/auth/profile/devices/remove", "work",
                 "julio@nu01.com", "calm_quiet_otter"), null);
         assertFalse(removed.getBody().contains("streamLeader"), removed.getBody());
         assertTrue(profiles.handleRequest(leaseCall(third, "profile_1 swift_gentle_fox"), null).getBody()
                 .startsWith("{\"leader\":true,"));
+        var taker = profiles.handleRequest(streamerCall(third, "profile_1 swift_gentle_fox"), null);
+        assertEquals(200, taker.getStatusCode(), taker.getBody());
+        assertTrue(taker.getBody().contains("\"streamLeader\":{\"device\":\"swift_gentle_fox\","),
+                taker.getBody());
+        assertTrue(taker.getBody().contains(",\"leader\":true,"), taker.getBody());
+        // The deleted leader's key went with it: it gets nothing, and doesn't lead again.
+        assertEquals(401, profiles.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null)
+                .getStatusCode());
+        assertEquals("swift_gentle_fox", store.leader("profile_1").device());
+    }
+
+    @Test
+    void aDeletedLeadersPlaceIsTakenByTheCredentialsRequestToo() {
+        rbacr.put("julio@nu01.com", Set.of("premium"));
+        googleIdentities.put("tok-work", "us-east-1:work");
+        var first = streamKeyFor("work", "julio@nu01.com", "calm_quiet_otter");
+        var second = streamKeyFor("work", "julio@nu01.com", "brave_little_lamp");
+        profiles.handleRequest(streamerCall(first, "profile_1 calm_quiet_otter"), null);
+        var other = profiles.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null);
+        assertTrue(other.getBody().contains(",\"leader\":false,"), other.getBody());
+
+        profiles.handleRequest(call("POST /api/auth/profile/devices/remove", "work", "julio@nu01.com",
+                "calm_quiet_otter"), null);
+        var taker = profiles.handleRequest(streamerCall(second, "profile_1 brave_little_lamp"), null);
+        assertEquals(200, taker.getStatusCode(), taker.getBody());
+        assertTrue(taker.getBody().contains("\"streamLeader\":{\"device\":\"brave_little_lamp\","),
+                taker.getBody());
+        assertTrue(taker.getBody().contains(",\"leader\":true,"), taker.getBody());
     }
 
     @Test
@@ -532,10 +672,14 @@ class ProfileTest {
                 "calm_quiet_otter"), null);
         assertEquals(200, lease.getStatusCode(), lease.getBody());
         assertTrue(lease.getBody().startsWith("{\"leader\":true,"), lease.getBody());
-        // A keyed streamer then waits.
+        // A keyed streamer then streams, and doesn't lead.
         var key = streamKeyFor("work", "julio@nu01.com", "brave_little_lamp");
-        assertEquals(409, profiles.handleRequest(streamerCall(key, "profile_1 brave_little_lamp"), null)
-                .getStatusCode());
+        var keyed = profiles.handleRequest(streamerCall(key, "profile_1 brave_little_lamp"), null);
+        assertEquals(200, keyed.getStatusCode(), keyed.getBody());
+        assertTrue(keyed.getBody().contains("\"token\":\"token-for-us-east-1:work\","), keyed.getBody());
+        assertTrue(keyed.getBody().contains("\"streamLeader\":{\"device\":\"calm_quiet_otter\","),
+                keyed.getBody());
+        assertTrue(keyed.getBody().contains(",\"leader\":false,"), keyed.getBody());
         // Free members lease nothing.
         rbacr.put("julio@nu01.com", Set.of("user"));
         assertEquals(403, profiles.handleRequest(call(ProfileHandler.PROFILE_STREAM_LEASE, "work",

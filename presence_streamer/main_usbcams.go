@@ -14,12 +14,13 @@ import (
 	"github.com/prodbytes/presence/presence_streamer/internal/usbcam"
 )
 
-// startUSBCams starts the USB cameras' loop (specs/usb-cameras.md): it
-// detects the still-image cameras plugged into this streamer, looks for
-// the app's requests in its folder, and fetches each added camera's new
-// videos into a pipeline of its own, as a device of its own. It returns
-// its cameras' device IDs, which join the profile's devices at each
-// renewal, and run, which starts the loop.
+// startUSBCams starts the USB cameras' loop (specs/usb-cameras.md) for a
+// term of collecting ([startTerm]: ctx and wg are the term's, cancel the
+// whole streamer's): it detects the still-image cameras plugged into this
+// streamer, looks for the app's requests in its folder, and fetches each
+// added camera's new videos into a pipeline of its own, as a device of its
+// own. It returns its cameras' device IDs, which join the profile's devices
+// at each renewal, and run, which starts the loop.
 func startUSBCams(ctx context.Context, o *options, deviceID string, key []byte, sess *session.Session,
 	folder *rclone.Folder, base *stream.Streamer, wg *sync.WaitGroup, cancel context.CancelCauseFunc,
 	logf func(string, ...any)) (cameras func() []string, run func()) {

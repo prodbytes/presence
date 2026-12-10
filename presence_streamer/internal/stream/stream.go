@@ -452,13 +452,25 @@ func (s *Streamer) Settings(ctx context.Context, now time.Time) error {
 
 // Trim deletes the oldest of the finished chunks while the spool holds
 // more than MaxSpool.
+//
+// Only the pipeline's own files count, those right in the spool. The
+// folders in the streamer's own spool are the spools of the cameras it
+// collects from, each with a pipeline and a cap of its own, and what a
+// former leader hadn't sent stays there until it leads again: counted
+// here, that would delete the own camera's chunks unsent for as long. (The
+// keyframes of a search under way, in a folder beside their chunk, aren't
+// counted either: they're small, and gone with the search.)
 func (s *Streamer) Trim(chunks []string) {
 	if s.MaxSpool <= 0 {
 		return
 	}
 	var total int64
-	_ = filepath.WalkDir(s.Spool, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
+	_ = filepath.WalkDir(s.Spool, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+		case d.IsDir() && path != s.Spool:
+			return fs.SkipDir
+		case !d.IsDir():
 			if info, err := d.Info(); err == nil {
 				total += info.Size()
 			}
