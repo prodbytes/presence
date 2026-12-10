@@ -38,6 +38,25 @@ func TestGetOfAMissingObjectIsNotExist(t *testing.T) {
 	}
 }
 
+// So is one an older rclone (1.60) says nothing about: it ends well and
+// leaves no file. One it did download is there.
+func TestGetOfAMissingObjectIsNotExistWhenRcloneSaysNothing(t *testing.T) {
+	dir := t.TempDir()
+	quiet := filepath.Join(dir, "rclone")
+	os.WriteFile(quiet, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	f := &Folder{Rclone: quiet, Config: "/dev/null", Bucket: "b", Identity: "us-east-1:abc", Region: "us-east-1", Credentials: creds}
+	if err := f.Get(context.Background(), "devices/d/request.json", filepath.Join(dir, "x")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("got %v, want os.ErrNotExist", err)
+	}
+	// "copyto <remote> <path> ...": the fake writes the file.
+	copies := filepath.Join(dir, "rclone-copies")
+	os.WriteFile(copies, []byte("#!/bin/sh\necho sealed > \"$3\"\n"), 0o755)
+	f.Rclone = copies
+	if err := f.Get(context.Background(), "devices/d/request.json", filepath.Join(dir, "y")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A fake rclone that writes its arguments and S3 environment to a file.
 func TestCommandsKeepSecretsOffTheCommandLine(t *testing.T) {
 	dir := t.TempDir()
