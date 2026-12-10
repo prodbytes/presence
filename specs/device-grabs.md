@@ -46,7 +46,11 @@ asked device (the latest ask per device; not kept across a restart):
   whatever filter hid it (`EventFilters.focus`). The grab button is back,
   to ask again. The clip is one the log didn't have when asked: this
   device's, any new clip of its own; another's, a Capture all clip
-  within 5 minutes of the request either way (clocks differ).
+  within 5 minutes of the request either way (clocks differ). Asked by
+  the grab-all button, a device that took a Capture all clip within the
+  **10 s** before the request takes no other (that one is fresh enough;
+  [Capture all](camera.md#capture-all)), so that clip is its answer, at
+  once.
 - **No answer:** after **90 s** without one, "No answer to the grab"
   shows under the device and the button is back. A clip arriving later
   still turns it into the link.
@@ -55,6 +59,10 @@ asked device (the latest ask per device; not kept across a restart):
 
 - Not a camera a streamer fetches clips from (Blink, GoPro, Reolink, a
   USB camera): it only has what the camera recorded.
+- Not a [streamer](streamer.md) (a device whose `os` is `Linux`, as the
+  camera settings tell streamers): it has no live sync and doesn't read
+  requests. A streamer that hasn't sent an event yet (no `os` known)
+  still has the button.
 - Not a device whose events are hidden here (its eye is off, or it's
   past the plan's limit): its grab wouldn't show.
 - Other devices only with cloud sync, which carries the request; this
@@ -67,9 +75,12 @@ device, right after a Capture all clip too, once, and not an old one; the
 request survives storage with its target and title; the rig publishes it;
 `DeviceGrabs` goes from asking to done with the device's Capture all
 clip (not another device's, a motion clip, an old clip or one the log
-had), takes any new clip for this device, and is unanswered after the
+had), takes a Capture all clip from the 10 s before everyone's request
+as the answer (not an older one, nor for a request for that device
+alone), takes any new clip for this device, and is unanswered after the
 wait, then done by a late clip; the list shows the grab button on the
-devices that can take one, the grab-all button with those devices (off
+devices that can take one (not a fetched camera or a streamer), the
+grab-all button with those devices (off
 while all are awaited), the spinner, the link (its tap opens the event)
 and "No answer"; in the app, this device's grab button, and the grab-all
 button, take a clip and the link opens it outlined in Events.
@@ -78,9 +89,7 @@ button, take a clip and the link opens it outlined in Events.
 
 - A device that's off, offline, signed out, or without an open camera
   never answers: "No answer" after 90 s.
-- A [streamer](streamer.md) has a grab button but doesn't answer (it has
-  no live sync and doesn't read requests).
+- A streamer listed before its first event (its `os` unknown) has a grab
+  button, and never answers it.
 - Devices running a version older than this one don't know `target`:
   each takes a clip for a request meant for one device.
-- Asked with the grab-all button, a device that took a Capture all clip
-  in the last 10 s doesn't take another, and shows "No answer".

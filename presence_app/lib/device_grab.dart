@@ -47,19 +47,28 @@ class DeviceGrabs extends ChangeNotifier {
   };
 
   /// Notes that [device] was asked for a grab at [at]: by a request
-  /// ([AppEvent.target]), or, for [thisDevice], by taking a clip here.
-  /// What's asked before is forgotten.
-  void asked(String device, {required DateTime at, String? thisDevice}) {
+  /// ([AppEvent.target]; with [everyone], a request for every device),
+  /// or, for [thisDevice], by taking a clip here. What's asked before is
+  /// forgotten.
+  void asked(
+    String device, {
+    required DateTime at,
+    String? thisDevice,
+    bool everyone = false,
+  }) {
     _asks.remove(device)?.timer.cancel();
     _asks[device] = _Ask(
       at: at,
       thisDevice: thisDevice,
+      everyone: everyone,
       known: {
         for (final e in log.events)
           if (e is ClipRequested) e.id,
       },
       timer: Timer(waitFor, () => _timedOut(device)),
     );
+    // Already answered: a device's fresh Capture all clip.
+    _check(notify: false);
     notifyListeners();
   }
 
@@ -71,7 +80,7 @@ class DeviceGrabs extends ChangeNotifier {
   }
 
   /// Finds the clips the asked devices answered with, among the log's.
-  void _check() {
+  void _check({bool notify = true}) {
     var changed = false;
     for (final MapEntry(key: device, value: ask) in _asks.entries) {
       if (ask.state == DeviceGrabState.done) continue;
@@ -83,30 +92,46 @@ class DeviceGrabs extends ChangeNotifier {
         ..timer.cancel();
       changed = true;
     }
-    if (changed) notifyListeners();
+    if (changed && notify) notifyListeners();
   }
 
-  /// The clip [device] answered [ask] with: one the log didn't have when
-  /// it was asked. This device's is any clip of its own (it was taken
-  /// here); another's is a Capture all clip within
-  /// [CaptureAll.captureAllWithin] of the request (the devices' clocks
-  /// may differ), so an older clip fetched meanwhile isn't taken for it.
-  /// The earliest, if several.
+  /// The clip [device] answered [ask] with. This device's is any clip of
+  /// its own the log didn't have when it was asked (it was taken here).
+  /// Another's is a Capture all clip within [CaptureAll.captureAllWithin]
+  /// of the request (the devices' clocks may differ) that the log didn't
+  /// have, so an older clip fetched meanwhile isn't taken for it; or,
+  /// asked by everyone's request ([_Ask.everyone]), one it took within
+  /// [CaptureAll.answerAllEvery] before the request, even one the log had:
+  /// the device takes no other then, as that one is fresh enough. The
+  /// earliest new one, if several; else the latest fresh one.
   AppEvent? _answerOf(String device, _Ask ask) {
     final own = device == ask.thisDevice;
     ClipRequested? answer;
+    ClipRequested? fresh;
     for (final e in log.events) {
-      if (e is! ClipRequested || ask.known.contains(e.id)) continue;
+      if (e is! ClipRequested) continue;
       if (EventTimeline.deviceOf(e, ask.thisDevice) != device) continue;
-      if (!own) {
+      final known = ask.known.contains(e.id);
+      if (own) {
+        if (known) continue;
+      } else {
         if (e.trigger != ClipTrigger.all) continue;
-        if (e.time.difference(ask.at).abs() >= CaptureAll.captureAllWithin) {
+        final before = ask.at.difference(e.time);
+        if (known) {
+          // Fresh enough for everyone's request: the device's answer.
+          if (ask.everyone &&
+              !before.isNegative &&
+              before < CaptureAll.answerAllEvery &&
+              (fresh == null || e.time.isAfter(fresh.time))) {
+            fresh = e;
+          }
           continue;
         }
+        if (before.abs() >= CaptureAll.captureAllWithin) continue;
       }
       if (answer == null || e.time.isBefore(answer.time)) answer = e;
     }
-    return answer;
+    return answer ?? fresh;
   }
 
   @override
@@ -123,12 +148,16 @@ class _Ask {
   _Ask({
     required this.at,
     required this.thisDevice,
+    required this.everyone,
     required this.known,
     required this.timer,
   });
 
   final DateTime at;
   final String? thisDevice;
+
+  /// Asked by a request for every device (the list's grab-all button).
+  final bool everyone;
 
   /// The clips the log had when the device was asked.
   final Set<String> known;

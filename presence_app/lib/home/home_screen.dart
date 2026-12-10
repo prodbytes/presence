@@ -439,7 +439,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (others.isNotEmpty && widget.sync != null) {
       if (widget.rig.askAll(bus, pressed: true) case final request?) {
         for (final d in others) {
-          _grabs.asked(d, at: request.time, thisDevice: own);
+          _grabs.asked(d, at: request.time, thisDevice: own, everyone: true);
         }
       }
     }
