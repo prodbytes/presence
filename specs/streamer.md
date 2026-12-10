@@ -55,7 +55,8 @@ streamer get its profile's credentials with no Google account:
   <device ID> [<camera device ID>...]`: the IDs after its own are the
   cameras it streams for, its [Blink](blink.md), [GoPro](gopro.md),
   [Reolink](reolink.md) and [USB](usb-cameras.md) cameras, up to 16, which join the profile's
-  devices too): when the key's hash is that device's (compared in
+  devices too; the body is read up to 1205 characters, enough for 16
+  cameras with the longest IDs, and a longer one gets a 400): when the key's hash is that device's (compared in
   constant time), the auth API answers as `POST /api/auth/credentials`
   does for that device (which joins the profile's devices), tiered by the
   profile owner's roles in rbacr, plus `userId`, the `sub` of who made the
