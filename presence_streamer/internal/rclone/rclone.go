@@ -138,5 +138,13 @@ func (f *Folder) Get(ctx context.Context, key, path string) error {
 	if err != nil && strings.Contains(strings.ToLower(err.Error()), "not found") {
 		return fmt.Errorf("%s: %w", key, os.ErrNotExist)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// Older rclones (1.60, Debian 12's and 13's) end well, with no file and
+	// no word, when the object isn't there.
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%s: %w", key, os.ErrNotExist)
+	}
+	return nil
 }

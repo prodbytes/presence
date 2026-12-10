@@ -356,7 +356,9 @@ Pi 4 and earlier), else libx264. A Pi 5 has no encoder.
 ## Uploads (rclone)
 
 `rclone` package: `rclone copyto`, `moveto` and `deletefile` on an
-on-the-fly S3 remote, `:s3:<bucket>/<identityId>/<key>`.
+on-the-fly S3 remote, `:s3:<bucket>/<identityId>/<key>`. A download (`Get`: the app's requests to the
+streamer) of an object that isn't there is `os.ErrNotExist`, whether rclone
+says "not found" or, as 1.60 does, ends well with no file.
 
 - **Credentials** go in the environment (`RCLONE_S3_ACCESS_KEY_ID`,
   `_SECRET_ACCESS_KEY`, `_SESSION_TOKEN`), never on the command line, and
@@ -729,7 +731,7 @@ cameras](usb-cameras.md) (the `usbcam` package, `main_usbcams.go`).
     1 s chunks from ffmpeg's test pattern, never the one being written;
   - **detect:** the detector process, restarted after it dies, and
     keyframe extraction;
-  - **rclone:** secrets only in the environment, nothing turning its
+  - **rclone:** a missing object is not-exist, said or not; secrets only in the environment, nothing turning its
     verification off, and put, move and delete against `rclone serve s3`;
     against a fake S3 (with rclone 1.60.1 and 1.69.3), an upload whose PUT
     answers another MD5 and a move whose copy does fail (`ErrNotVerified`)

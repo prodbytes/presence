@@ -7665,4 +7665,13 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        and syncs its Blink, GoPro, Reolink and USB cameras. When `auto`
        found none it looks again every minute and, once a camera is
        there, stops so the service starts it again, recording.
+521. **Streamer: no request isn't an error with rclone 1.60.** (2026-12-10)
+     - Asked: make the leading streamer work (the same request as the
+       two before). Found: every 30 s its Blink, GoPro, Reolink and USB
+       camera loops logged "the request: open …/request.json: no such
+       file or directory": rclone 1.60 ends well, with no file, when
+       the app has left no request, and that was read as a failure.
+     - Changed: `rclone.Folder.Get` answers `os.ErrNotExist` when
+       rclone ended well and the file isn't there, so "no request" is
+       quiet again.
      - Specs: [Streamer](streamer.md).
