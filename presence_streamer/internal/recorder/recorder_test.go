@@ -170,3 +170,66 @@ func TestRecordsChunks(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveWithoutACamera(t *testing.T) {
+	yes := func(string) bool { return true }
+	no := func(string) bool { return false }
+	for _, c := range []struct {
+		source         string
+		module, device func(string) bool
+		want           string
+	}{
+		{"auto", yes, yes, "libcamera"},
+		{"auto", no, yes, "v4l2"},
+		// No camera module and no USB camera: nothing to record.
+		{"auto", no, no, None},
+		{"", no, no, None},
+		// What's asked for by name stays, camera or not.
+		{"v4l2", no, no, "v4l2"},
+		{"libcamera", no, no, "libcamera"},
+		{None, yes, yes, None},
+	} {
+		got := Config{Source: c.source, Encoder: "sw"}.resolve(c.module, c.device)
+		if got.Source != c.want {
+			t.Errorf("%q resolves to %q, not %q", c.source, got.Source, c.want)
+		}
+		if (got.Device == DefaultDevice) != (c.want == "v4l2") {
+			t.Errorf("%q: the device is %q", c.source, got.Device)
+		}
+	}
+	if HasDevice(filepath.Join(t.TempDir(), "video0")) {
+		t.Error("a device that isn't there is found")
+	}
+	if !HasDevice(t.TempDir()) {
+		t.Error("a device that's there isn't found")
+	}
+}
+
+func TestNoneRecordsNothing(t *testing.T) {
+	c := Config{Source: None, Spool: t.TempDir(), FFmpeg: "/nonexistent/ffmpeg"}
+	if camera, ffmpeg, err := c.Commands(); err != nil || camera != nil || ffmpeg != nil {
+		t.Fatalf("none has commands: %v %v %v", camera, ffmpeg, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	said := 0
+	go func() {
+		done <- Run(ctx, c, &Segments{Spool: c.Spool}, func(string, ...any) { said++ })
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("it stopped by itself: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	// No recorder was started (or said to be).
+	if said != 0 {
+		t.Errorf("it logged %d lines", said)
+	}
+	if names, _ := os.ReadDir(c.Spool); len(names) != 0 {
+		t.Errorf("the spool has %d files", len(names))
+	}
+}
