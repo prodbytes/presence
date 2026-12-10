@@ -180,9 +180,21 @@ remotes never apply) are beside it.
 
 `recorder` package. **Source** (`--source`): `auto` takes the camera module
 when libcamera lists one (`rpicam-vid --list-cameras`, or `libcamera-vid`
-on older systems), else a USB camera (`v4l2`, `/dev/video0`). `test` is
+on older systems), else a USB camera (`v4l2`) when its device
+(`--device`, by default `/dev/video0`) is there, else `none`. `test` is
 ffmpeg's test pattern, or a video file played in a loop (`--device`), for
-development. The events name the camera (`--camera-label`), by default
+development.
+
+**No camera** (`none`, asked for or what `auto` found): the streamer
+records nothing of its own and runs everything else: it leads, renews its
+credentials, and fetches and syncs its [Blink](blink.md),
+[GoPro](gopro.md), [Reolink](reolink.md) and [USB](usb-cameras.md)
+cameras' videos. It says so once ("camera: none found: nothing is recorded
+here…"). When `auto` found none, it looks again every minute
+(`cameraEvery`), and when a camera is there it stops (exit 0, "a camera is
+there now: starting again to record it") so the service starts it again,
+recording. `--source none` never looks. A camera that goes away while it
+records is still the recorder's to retry (below). The events name the camera (`--camera-label`), by default
 "Streamer camera", "USB camera" or "Test camera". **Encoder** (`--encoder`): `auto` takes the Pi's **hardware
 H.264 encoder** when there is one (the bcm2835 codec's encode device, on a
 Pi 4 and earlier), else libx264. A Pi 5 has no encoder.
@@ -712,7 +724,9 @@ cameras](usb-cameras.md) (the `usbcam` package, `main_usbcams.go`).
   - **Google:** the device flow against a fake;
   - **API and session:** auth API and Cognito clients, renewal before
     expiry, a free profile and another profile fatal;
-  - **recorder:** each source and encoder's commands, chunk names, finished
+  - **recorder:** each source and encoder's commands, `auto` settling on
+    the camera module, the USB camera or none, none recording nothing,
+    chunk names, finished
     chunks from ffmpeg's segment list (a clock gone back included), and real
     1 s chunks from ffmpeg's test pattern, never the one being written;
   - **detect:** the detector process, restarted after it dies, and

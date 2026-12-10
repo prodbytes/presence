@@ -7654,6 +7654,17 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        longest (`ProfileHandler.MAX_STREAM_BODY`). `ProfileTest` asks
        with 16 cameras of 64-character IDs.
      - Specs: [Streamer](streamer.md), [Auth API](auth-api.md).
+520. **Streamer: work without a camera.** (2026-12-10)
+     - Asked: make the leading streamer (a Pi 4 whose USB camera is
+       gone) work even without a camera; for now it only gathers the
+       local network's cameras' videos and syncs them.
+     - Changed: `--source none`, and `auto` settles on it when there's
+       no camera module and no USB camera device (before, it took
+       `/dev/video0` anyway and ffmpeg failed every minute). Without a
+       camera the streamer records nothing and still leads, and fetches
+       and syncs its Blink, GoPro, Reolink and USB cameras. When `auto`
+       found none it looks again every minute and, once a camera is
+       there, stops so the service starts it again, recording.
 521. **Streamer: no request isn't an error with rclone 1.60.** (2026-12-10)
      - Asked: make the leading streamer work (the same request as the
        two before). Found: every 30 s its Blink, GoPro, Reolink and USB
