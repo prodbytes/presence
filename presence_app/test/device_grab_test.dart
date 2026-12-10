@@ -176,6 +176,59 @@ void main() {
       expect(grabs.of('brave_fox'), isNull);
     });
 
+    test('asked by everyone\'s request, a Capture all clip it took just '
+        'before is the answer; asked alone, it isn\'t', () {
+      final fresh = grabOf(
+        'zesty_owl',
+        id: 'fresh',
+        after: const Duration(seconds: -8),
+      );
+      events.add(fresh);
+      events.add(
+        grabOf('brave_fox', id: 'stale', after: const Duration(seconds: -11)),
+      );
+      var notified = 0;
+      grabs.addListener(() => notified++);
+      grabs.asked(
+        'zesty_owl',
+        at: noon,
+        thisDevice: 'this_device',
+        everyone: true,
+      );
+      expect(grabs.of('zesty_owl'), (
+        state: DeviceGrabState.done,
+        event: fresh,
+      ));
+      expect(notified, 1);
+      // Older than the 10 s: not fresh enough, so it takes another.
+      grabs.asked(
+        'brave_fox',
+        at: noon,
+        thisDevice: 'this_device',
+        everyone: true,
+      );
+      expect(grabs.of('brave_fox')?.state, DeviceGrabState.asking);
+      // Asked alone, it always takes a new one.
+      grabs.asked('zesty_owl', at: noon, thisDevice: 'this_device');
+      expect(grabs.of('zesty_owl')?.state, DeviceGrabState.asking);
+      // Asked by everyone again: the fresh one at once, and a clip after
+      // it doesn't change the answer.
+      grabs.asked(
+        'zesty_owl',
+        at: noon,
+        thisDevice: 'this_device',
+        everyone: true,
+      );
+      expect(grabs.of('zesty_owl')?.event, fresh);
+      final answer = grabOf(
+        'zesty_owl',
+        id: 'new',
+        after: const Duration(seconds: 2),
+      );
+      events.add(answer);
+      expect(grabs.of('zesty_owl')?.event, fresh);
+    });
+
     test('a clip the log already had isn\'t the answer', () {
       events.add(grabOf('zesty_owl', id: 'before'));
       grabs.asked('zesty_owl', at: noon, thisDevice: 'this_device');
@@ -254,6 +307,7 @@ void main() {
                   lastEvent: noon,
                   memoryMb: null,
                 ),
+                (id: 'porch_pi', os: 'Linux', lastEvent: noon, memoryMb: null),
               ],
             ),
           ),
@@ -273,6 +327,8 @@ void main() {
       expect(grab('zesty_owl'), findsOneWidget);
       // A camera a streamer fetches from takes no clips on request.
       expect(grab('garden_cam'), findsNothing);
+      // Nor does a streamer, which doesn't read requests.
+      expect(grab('porch_pi'), findsNothing);
       expect(find.byTooltip('Ask zesty_owl for a grab'), findsOneWidget);
       await tester.tap(grab('zesty_owl'));
       expect(asked, ['zesty_owl']);

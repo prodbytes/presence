@@ -7718,3 +7718,13 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        [Device deletion](device-deletion.md), [Sign-in](sign-in.md),
        [Plans](premium.md), [Settings](settings.md),
        [Configuration](configuration.md), the [index](README.md).
+523. **Device grabs: no button on streamers, and grab-all's fresh clips.** (2026-12-10)
+     - Asked: continue (after request 518, the two limitations that could be
+       fixed in the app).
+     - Changed: streamers (`os` `Linux`, as `BlinkSettings.streamersOf`
+       tells them) get no grab button and aren't asked by grab-all, as
+       they never answer. Asked by grab-all, a device that took a Capture
+       all clip in the 10 s before the request takes no other; that clip
+       now counts as its answer (`DeviceGrabs.asked(everyone:)`), at once,
+       instead of "No answer" after 90 s.
+     - Specs: [Device grabs](device-grabs.md).

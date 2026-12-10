@@ -785,11 +785,14 @@ class ProfileDevices extends StatelessWidget {
 
   /// Whether [device] can be asked for a grab: not a camera a streamer
   /// fetches clips from (it only has what the camera recorded), nor a
-  /// device whose events are hidden here (the grab wouldn't show).
+  /// streamer (a Linux device, as `BlinkSettings.streamersOf` tells them:
+  /// it doesn't read requests), nor a device whose events are hidden here
+  /// (the grab wouldn't show).
   bool canGrab(ProfileDevice device) =>
       (device.id == thisDevice || grabOthers) &&
       !AppEvent.fetchedCameraOs.contains(device.os) &&
       device.os != 'USB camera' &&
+      (device.os != 'Linux' || device.id == thisDevice) &&
       !hidden.contains(device.id) &&
       (shown?.call(device.id) ?? true);
 
