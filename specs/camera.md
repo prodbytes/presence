@@ -230,6 +230,10 @@ everywhere.
   soon after it opened still gets a new clip from each device. A device without an open camera (off,
   or none) skips it. Received requests were validated as any live or
   bucket event is (the profile's own folder or topic, safe IDs, size).
+- **A request for one device:** with a `target` (a device ID; the
+  Profile tab's grab button, [Device grabs](device-grabs.md),
+  `CameraRig.askDevice`), only that device answers, and it does within
+  the 10 s too. It's titled "Grab requested", its detail the target.
 - Like any clip, a Capture all clip (asked here or answered) isn't held
   back by the cooldown but starts it on that device: its Clip button
   counts down, and its motion and scheduled clips wait for the end

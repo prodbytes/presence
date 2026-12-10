@@ -151,6 +151,23 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get authGrabAll => 'Ask every device for a grab';
+
+  @override
+  String get authGrabAsking => 'Waiting for the grab…';
+
+  @override
+  String authGrabDevice(String device) {
+    return 'Ask $device for a grab';
+  }
+
+  @override
+  String get authGrabOpen => 'Grab taken · open in Events';
+
+  @override
+  String get authGrabUnanswered => 'No answer to the grab';
+
+  @override
   String get authHaveCode =>
       'Have a code from your other account? Enter it to link this one to it.';
 
@@ -1426,6 +1443,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventTitleCaptureAll => 'Capture all';
+
+  @override
+  String get eventTitleCaptureDevice => 'Grab requested';
 
   @override
   String get eventTitleClipRequested => 'Clip requested';

@@ -2,6 +2,7 @@
   "@@locale": "en",
   "eventTitleAppStarted": "Application started",
   "eventTitleCaptureAll": "Capture all",
+  "eventTitleCaptureDevice": "Grab requested",
   "eventDetailCaptureAll": "Every device takes a clip",
   "eventTitleConsentGiven": "Recording consent given",
   "eventTitleSignedIn": "Signed in",

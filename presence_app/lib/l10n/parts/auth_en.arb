@@ -56,6 +56,19 @@
   "authHideDevice": "Hide {device}'s events",
   "authShowDevice": "Show {device}'s events",
   "authDeleteDevice": "Delete {device}",
+  "authGrabDevice": "Ask {device} for a grab",
+  "@authGrabDevice": {
+    "description": "Tooltip of a device's grab button in the profile's device list",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "authGrabAll": "Ask every device for a grab",
+  "authGrabAsking": "Waiting for the grab…",
+  "authGrabOpen": "Grab taken · open in Events",
+  "authGrabUnanswered": "No answer to the grab",
   "@authHideDevice": {
     "placeholders": {
       "device": {

@@ -35,7 +35,8 @@ cloud. The app wires it as `ShowDevice`
 
 Beside it, every other device has a delete button
 ([Device deletion](device-deletion.md)), which asks whether to keep its
-videos.
+videos. Before it, a shown device has a grab button
+([Device grabs](device-grabs.md)); a hidden one doesn't.
 
 Signed in with a profile only (the list shows only then). The button
 fits a 320 dp phone, at a 2x system font too.

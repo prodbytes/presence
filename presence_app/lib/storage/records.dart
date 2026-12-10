@@ -55,6 +55,7 @@ abstract final class Records {
     'profileId',
     'os',
     'cameraName',
+    'target',
     'clipId',
     'trigger',
     'clipEventId',

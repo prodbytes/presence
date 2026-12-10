@@ -149,6 +149,23 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get authGrabAll => 'Pedir una imagen nueva a todos los dispositivos';
+
+  @override
+  String get authGrabAsking => 'Esperando la imagen…';
+
+  @override
+  String authGrabDevice(String device) {
+    return 'Pedir una imagen nueva a $device';
+  }
+
+  @override
+  String get authGrabOpen => 'Imagen tomada · abrir en Eventos';
+
+  @override
+  String get authGrabUnanswered => 'Sin respuesta al pedido';
+
+  @override
   String get authHaveCode =>
       '¿Tienes un código de tu otra cuenta? Introdúcelo para vincular esta a ella.';
 
@@ -1446,6 +1463,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get eventTitleCaptureAll => 'Capturar todo';
+
+  @override
+  String get eventTitleCaptureDevice => 'Imagen pedida';
 
   @override
   String get eventTitleClipRequested => 'Clip solicitado';

@@ -61,17 +61,21 @@ class CaptureAll {
   /// [events] call for a clip at [now]: any from another device than
   /// [deviceId], within [captureAllWithin] of now, and not seen before
   /// (each such request is noted as seen); and not within [answerAllEvery]
-  /// of this device's last Capture all clip, which is fresh enough.
+  /// of this device's last Capture all clip, which is fresh enough. A
+  /// request for one device ([AppEvent.target]) is left by the others, and
+  /// the device it names always answers it: someone asked for that clip.
   bool shouldAnswer(
     Iterable<AppEvent> events, {
     required String deviceId,
     required DateTime now,
   }) {
     var asked = false;
+    var askedThis = false;
     for (final e in events) {
       if (e.type != AppEvent.captureAllType || e.deviceId == deviceId) {
         continue;
       }
+      if (e.target != null && e.target != deviceId) continue;
       final age = now.difference(e.time);
       if (age >= captureAllWithin || age <= -captureAllWithin) continue;
       if (!_seenRequests.add(e.id)) continue;
@@ -79,8 +83,10 @@ class CaptureAll {
         _seenRequests.remove(_seenRequests.first);
       }
       asked = true;
+      if (e.target != null) askedThis = true;
     }
     if (!asked) return false;
+    if (askedThis) return true;
     final last = _lastAllClip;
     return last == null ||
         now.isBefore(last) ||

@@ -753,6 +753,15 @@ class CameraRig extends ChangeNotifier {
     return request;
   }
 
+  /// Publishes a Capture all request for one device, [device]
+  /// ([AppEvent.target]): only it takes a clip. Not rate limited: whoever
+  /// asks waits for the answer (`DeviceGrabs`). Returns the request.
+  AppEvent askDevice(AppEventBus bus, String device) {
+    final request = AppEvent.captureAll(time: _now(), target: device);
+    bus.publish(request);
+    return request;
+  }
+
   /// Answers the Capture all requests ([AppEvent.captureAll]) among
   /// [events], just fetched from the cloud or received over live sync:
   /// one clip on the open camera however many arrived, if any is from

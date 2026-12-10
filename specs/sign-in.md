@@ -304,6 +304,10 @@ Signing in unlocks the navigation; there's no separate sign-in screen:
     dp with a 2x system font). A device shows only once one of its
     events has synced here, and drops off when its events age out of
     [event retention](event-retention.md).
+    - **Grab:** a grab button before the eye asks the device for a
+      fresh clip, and one above the list asks every device; a link under
+      the device opens the clip in the events view once it's here. See
+      [Device grabs](device-grabs.md).
     - **Hide/show:** every device, this one too, has an eye button at
       the end of its row: it hides the device's events on this device,
       or shows them again; the device stays listed. See

@@ -7622,3 +7622,23 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        still shows alone. `HomeScreen` and `PresenceApp` take a
        `startTab` override for tests.
      - Specs: [Navigation](navigation.md).
+518. **Profile: ask a device for a grab, and link to it in Events.** (2026-12-10)
+     - Asked: in the profile view, where the devices are shown, let the
+       user request an event grab from a device and, when it's done,
+       present a link to open it in the events view. Then: also a button
+       above the devices to grab from all of them.
+     - Changed: each device row in the Profile tab's list has a grab
+       button. This device takes a clip; another gets a Capture all
+       request that names it (`target` on the `capture_all` record,
+       `CameraRig.askDevice`), which only it answers
+       (`CaptureAll.shouldAnswer`). A button above the list asks every
+       device at once (one Capture all request and this device's clip).
+       `DeviceGrabs` (`device_grab.dart`) follows each asked device: a
+       spinner, then "Grab taken · open in Events" (the Monitoring tab,
+       the event outlined), or "No answer to the grab" after 90 s. No
+       button on cameras a streamer fetches from or on hidden devices.
+       Strings in English, Spanish and Portuguese.
+     - Specs: [Device grabs](device-grabs.md) (new),
+       [Camera screen](camera.md), [Sign-in](sign-in.md),
+       [Hiding a device](device-hiding.md),
+       [Data formats](data-formats.md).
