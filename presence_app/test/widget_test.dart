@@ -223,6 +223,7 @@ void main() {
       TabMemory memory, {
       FakeAuthService? auth,
       FakeRolesClient? roles,
+      HomeTab? startTab,
     }) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
@@ -240,6 +241,7 @@ void main() {
           mapTiles: const SizedBox(),
           locator: NoLocation(),
           tabMemory: memory,
+          startTab: startTab,
         ),
       );
       await tester.pump();
@@ -269,6 +271,55 @@ void main() {
       await openTab(tester, 'Cams');
       await launch(tester, memory);
       expect(tabs(tester).index, HomeTab.camera.index);
+    });
+
+    test('the start tab: Events in a desktop browser, else the camera', () {
+      for (final platform in TargetPlatform.values) {
+        final mobile =
+            platform == TargetPlatform.android ||
+            platform == TargetPlatform.iOS;
+        expect(
+          HomeTab.startFor(isWeb: true, platform: platform),
+          mobile ? HomeTab.camera : HomeTab.monitoring,
+          reason: 'web on $platform',
+        );
+        expect(
+          HomeTab.startFor(isWeb: false, platform: platform),
+          HomeTab.camera,
+          reason: 'the app on $platform',
+        );
+      }
+    });
+
+    testWidgets('with nothing remembered, it opens on the start tab', (
+      tester,
+    ) async {
+      final memory = InMemoryTabMemory();
+      await launch(tester, memory, startTab: HomeTab.monitoring);
+      expect(tabs(tester).index, HomeTab.monitoring.index);
+      expect(find.byKey(const Key('monitoring-page')), findsOneWidget);
+
+      // A tab picked since wins over it, the camera too.
+      await openTab(tester, 'Cams');
+      expect(memory.tab, 'camera');
+      await launch(tester, memory, startTab: HomeTab.monitoring);
+      expect(tabs(tester).index, HomeTab.camera.index);
+
+      // Signed out there are no tabs: the camera, until there's access.
+      final auth = FakeAuthService();
+      await launch(
+        tester,
+        InMemoryTabMemory(),
+        auth: auth,
+        startTab: HomeTab.monitoring,
+      );
+      expect(find.byType(HomeNavigationBar), findsNothing);
+      expect(find.byKey(const Key('camera-page')), findsOneWidget);
+      await auth.signIn();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(tabs(tester).index, HomeTab.monitoring.index);
     });
 
     testWidgets('an unknown tab, or no access, opens on the camera', (

@@ -49,7 +49,7 @@ import 'home_app_bar.dart';
 import 'home_navigation_bar.dart';
 
 /// The app's one screen: a bottom navigation bar ([HomeNavigationBar])
-/// flips between the camera (the start tab), monitoring (the subjects'
+/// flips between the camera (the start tab on phones), monitoring (the subjects'
 /// map, the subjects and the event stream), the settings (with the device's
 /// location map), for signed-in members Feedback and Help, for admins who
 /// turned it on the log, and for signed-in admins the Admin page
@@ -81,6 +81,7 @@ class HomeScreen extends StatefulWidget {
     this.join,
     this.onJoinHandled,
     this.tabMemory,
+    this.startTab,
     this.sessionMemory,
     this.showDevice,
     this.deleteDevice,
@@ -106,6 +107,11 @@ class HomeScreen extends StatefulWidget {
   /// Where the open tab is remembered, so a browser refresh comes back to
   /// it; defaults to the platform's ([TabMemory]).
   final TabMemory? tabMemory;
+
+  /// The tab opened with access and nothing remembered; defaults to the
+  /// platform's ([HomeTab.platformStart]: Events in a desktop browser, the
+  /// camera on a phone or tablet).
+  final HomeTab? startTab;
 
   /// Keeps the Monitoring tab's filters across a browser refresh; defaults
   /// to the platform's ([SessionMemory]).
@@ -480,7 +486,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _lastTab = tab;
   }
 
-  /// Opens the tab remembered across refreshes, once there's access: the
+  /// Opens the tab remembered across refreshes (else the start tab), once
+  /// there's access: the
   /// Profile tab too, whose controller may start on it (no change seen).
   void _restoreTab() {
     _tabs.restore(hasAccess: _hasAccess);
@@ -495,6 +502,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       memory: widget.tabMemory ?? TabMemory(),
       shown: _shownTabs,
       onChanged: _onTabChanged,
+      start: widget.startTab ?? HomeTab.platformStart,
     );
     _messages = CameraMessages(showFor: HomeScreen.messageFor)
       ..addListener(_onMessage);

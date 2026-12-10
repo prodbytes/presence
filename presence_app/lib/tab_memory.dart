@@ -5,7 +5,7 @@ import 'tab_memory_none.dart'
 /// Remembers which tab is open, so a browser refresh comes back to it.
 abstract class TabMemory {
   /// This platform's: the browser tab's `sessionStorage` on web (a refresh
-  /// keeps it, a new browser tab starts on the camera); nothing elsewhere.
+  /// keeps it, a new browser tab starts on the start tab); nothing elsewhere.
   factory TabMemory() = platform.PlatformTabMemory;
 
   /// The remembered tab's name, if any.

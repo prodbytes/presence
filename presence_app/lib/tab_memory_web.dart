@@ -11,7 +11,7 @@ class PlatformTabMemory implements TabMemory {
     try {
       return web.window.sessionStorage.getItem(key);
     } catch (_) {
-      // Storage blocked (privacy settings): start on the camera.
+      // Storage blocked (privacy settings): open on the start tab.
       return null;
     }
   }
