@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/prodbytes/presence/presence_streamer/internal/presence"
 	"github.com/prodbytes/presence/presence_streamer/internal/session"
@@ -22,6 +23,8 @@ func TestExitFor(t *testing.T) {
 	}{
 		{nil, 0},
 		{context.Canceled, 0},
+		// A camera showed up: the service starts it again, no failure.
+		{errCameraFound, 0},
 		{session.ErrFree, exitFree},
 		{presence.ErrFree, exitFree},
 		{fmt.Errorf("renewing: %w", presence.ErrFree), exitFree},
@@ -38,5 +41,20 @@ func TestExitFor(t *testing.T) {
 		if got := exitFor(c.err, s, quiet); got != c.want {
 			t.Errorf("exitFor(%v) = %d, want %d", c.err, got, c.want)
 		}
+	}
+}
+
+// A streamer without a camera looks for one until there is one, or it's
+// stopped.
+func TestWaitsForACamera(t *testing.T) {
+	looks := 0
+	found := func() bool { looks++; return looks == 3 }
+	if !waitForCamera(context.Background(), time.Millisecond, found) || looks != 3 {
+		t.Errorf("found after %d looks", looks)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if waitForCamera(ctx, time.Hour, func() bool { return true }) {
+		t.Error("a stopped streamer found a camera")
 	}
 }

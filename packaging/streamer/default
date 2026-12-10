@@ -2,8 +2,9 @@
 # The profile, device and sign-in are set with `sudo presence-streamer
 # setup`, not here. After a change: sudo systemctl restart presence-streamer
 
-# auto (the camera module if libcamera sees one, else a USB camera),
-# libcamera or v4l2.
+# auto (the camera module if libcamera sees one, else a USB camera, else
+# none), libcamera, v4l2, or none: no camera, only the cameras it fetches
+# from (Blink, GoPro, Reolink, USB) are synced.
 #PRESENCE_STREAMER_SOURCE=auto
 # The USB camera, for v4l2.
 #PRESENCE_STREAMER_DEVICE=/dev/video0

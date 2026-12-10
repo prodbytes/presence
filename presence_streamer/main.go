@@ -216,7 +216,7 @@ func parse(name string, args []string) (*options, *flag.FlagSet) {
 	fs.StringVar(&o.endpoint, "s3-endpoint", env("S3_ENDPOINT", ""), "another S3 endpoint (testing); empty is AWS")
 	fs.StringVar(&o.clientID, "google-client-id", env("GOOGLE_CLIENT_ID", googleClientID), "the Google OAuth client for device sign-in")
 	fs.StringVar(&o.clientSecret, "google-client-secret", env("GOOGLE_CLIENT_SECRET", googleClientSecret), "its secret (not confidential for this kind of client)")
-	fs.StringVar(&o.source, "source", env("SOURCE", "auto"), "auto, libcamera (camera module), v4l2 (USB) or test")
+	fs.StringVar(&o.source, "source", env("SOURCE", "auto"), "auto (the camera module, else a USB camera, else none), libcamera (camera module), v4l2 (USB), test or none (no camera: only the cameras it fetches from)")
 	fs.StringVar(&o.device, "device", env("DEVICE", ""), "the v4l2 device (default /dev/video0), or test's video file")
 	fs.StringVar(&o.encoder, "encoder", env("ENCODER", "auto"), "auto, hw (the Pi's H.264 encoder) or sw")
 	motionMin, err := strconv.ParseFloat(env("MOTION_MIN", "5"), 64)
@@ -835,7 +835,17 @@ func streamCamera(ctx context.Context, o *options, s *state.State, sess *session
 	if label == "" {
 		label = map[string]string{"libcamera": "Streamer camera", "v4l2": "USB camera", "test": "Test camera"}[rec.Source]
 	}
-	logf("camera: %s (%s, %s encoder), %dx%d at %d fps, %s chunks", label, rec.Source, rec.Encoder, rec.Width, rec.Height, rec.FPS, rec.Chunk)
+	// Whether a camera showing up later is taken (auto, not none).
+	watchCamera := false
+	switch {
+	case rec.Source != recorder.None:
+		logf("camera: %s (%s, %s encoder), %dx%d at %d fps, %s chunks", label, rec.Source, rec.Encoder, rec.Width, rec.Height, rec.FPS, rec.Chunk)
+	case o.source == recorder.None:
+		logf("camera: none (--source none): nothing is recorded here; only the cameras it fetches from (Blink, GoPro, Reolink, USB) are synced")
+	default:
+		watchCamera = true
+		logf("camera: none found: nothing is recorded here; only the cameras it fetches from (Blink, GoPro, Reolink, USB) are synced. Looking for a camera every %s", cameraEvery)
+	}
 
 	logf("detection: %s", why)
 
@@ -950,6 +960,16 @@ func streamCamera(ctx context.Context, o *options, s *state.State, sess *session
 	}
 	// Only while it leads the profile's streamers.
 	go keepLease(ctx, sess, cancel, logf)
+	if watchCamera {
+		go func() {
+			found := func() bool {
+				return recorder.Config{Source: o.source, Device: o.device, RpicamVid: o.rpicam}.Resolve().Source != recorder.None
+			}
+			if waitForCamera(ctx, cameraEvery, found) {
+				cancel(errCameraFound)
+			}
+		}()
+	}
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
@@ -975,12 +995,38 @@ func streamCamera(ctx context.Context, o *options, s *state.State, sess *session
 	return exitFor(context.Cause(ctx), s, logf)
 }
 
+// cameraEvery is how often a streamer without a camera looks for one.
+var cameraEvery = time.Minute
+
+// errCameraFound ends a streamer that started without a camera when one
+// shows up: the service starts it again, recording.
+var errCameraFound = errors.New("a camera is there now: starting again to record it")
+
+// waitForCamera looks for a camera every `every` until found says there is
+// one (true) or ctx ends (false).
+func waitForCamera(ctx context.Context, every time.Duration, found func() bool) bool {
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(every):
+		}
+		if found() {
+			return true
+		}
+	}
+}
+
 // exitFor logs why the streamer stopped and gives its exit code.
 func exitFor(failure error, s *state.State, logf func(string, ...any)) int {
 	var wrong session.WrongProfileError
 	switch {
 	case failure == nil || errors.Is(failure, context.Canceled):
 		logf("stopped")
+		return 0
+	case errors.Is(failure, errCameraFound):
+		// The service starts it again (Restart=always), with the camera.
+		logf("%v", failure)
 		return 0
 	case errors.Is(failure, session.ErrFree):
 		log.Print(failure)

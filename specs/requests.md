@@ -7642,3 +7642,15 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        [Camera screen](camera.md), [Sign-in](sign-in.md),
        [Hiding a device](device-hiding.md),
        [Data formats](data-formats.md).
+520. **Streamer: work without a camera.** (2026-12-10)
+     - Asked: make the leading streamer (a Pi 4 whose USB camera is
+       gone) work even without a camera; for now it only gathers the
+       local network's cameras' videos and syncs them.
+     - Changed: `--source none`, and `auto` settles on it when there's
+       no camera module and no USB camera device (before, it took
+       `/dev/video0` anyway and ffmpeg failed every minute). Without a
+       camera the streamer records nothing and still leads, and fetches
+       and syncs its Blink, GoPro, Reolink and USB cameras. When `auto`
+       found none it looks again every minute and, once a camera is
+       there, stops so the service starts it again, recording.
+     - Specs: [Streamer](streamer.md).

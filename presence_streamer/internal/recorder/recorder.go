@@ -10,6 +10,8 @@
 //     Pi's encoder) or libx264.
 //   - test: ffmpeg's test pattern, or a video file played in a loop, for
 //     development without a camera.
+//   - none: no camera, nothing recorded (a streamer that only fetches
+//     other cameras' videos).
 package recorder
 
 import (
@@ -30,7 +32,8 @@ import (
 
 // Config says what to record and how.
 type Config struct {
-	// Source is auto, libcamera, v4l2 or test.
+	// Source is auto, libcamera, v4l2, test or none (no camera: nothing is
+	// recorded).
 	Source string
 	// Device is the v4l2 device (/dev/video0), or test's video file
 	// (empty: the test pattern).
@@ -106,14 +109,37 @@ func HasCameraModule(rpicamVid string) bool {
 		!strings.Contains(string(out), "No cameras available")
 }
 
+// None is the source of a streamer without a camera: nothing is recorded.
+const None = "none"
+
+// DefaultDevice is the USB camera read when none is named.
+const DefaultDevice = "/dev/video0"
+
+// HasDevice says whether the v4l2 device (empty: [DefaultDevice]) is there.
+func HasDevice(device string) bool {
+	if device == "" {
+		device = DefaultDevice
+	}
+	_, err := os.Stat(device)
+	return err == nil
+}
+
 // Resolve settles auto: the camera module if libcamera sees one, else a
-// USB camera; the hardware encoder if the Pi has one.
+// USB camera if its device is there, else none; the hardware encoder if
+// the Pi has one.
 func (c Config) Resolve() Config {
+	return c.resolve(HasCameraModule, HasDevice)
+}
+
+func (c Config) resolve(module, device func(string) bool) Config {
 	if c.Source == "auto" || c.Source == "" {
-		if HasCameraModule(c.RpicamVid) {
+		switch {
+		case module(c.RpicamVid):
 			c.Source = "libcamera"
-		} else {
+		case device(c.Device):
 			c.Source = "v4l2"
+		default:
+			c.Source = None
 		}
 	}
 	if c.Encoder == "auto" || c.Encoder == "" {
@@ -124,7 +150,7 @@ func (c Config) Resolve() Config {
 		}
 	}
 	if c.Device == "" && c.Source == "v4l2" {
-		c.Device = "/dev/video0"
+		c.Device = DefaultDevice
 	}
 	return c
 }
@@ -170,7 +196,7 @@ func (c Config) v4l2m2m() []string {
 var ffmpegStart = []string{"-hide_banner", "-loglevel", "warning", "-nostdin"}
 
 // Commands are the recorder's commands: the camera's, piped into
-// ffmpeg's, or ffmpeg's alone (camera nil).
+// ffmpeg's, or ffmpeg's alone (camera nil); none at all for [None].
 func (c Config) Commands() (camera, ffmpeg []string, err error) {
 	fps := strconv.Itoa(c.FPS)
 	switch c.Source {
@@ -213,8 +239,10 @@ func (c Config) Commands() (camera, ffmpeg []string, err error) {
 				"-vf", "scale="+strconv.Itoa(c.Width)+":-2,fps="+fps)
 		}
 		ffmpeg = append(ffmpeg, c.x264()...)
+	case None:
+		return nil, nil, nil
 	default:
-		return nil, nil, fmt.Errorf("unknown source %q: use auto, libcamera, v4l2 or test", c.Source)
+		return nil, nil, fmt.Errorf("unknown source %q: use auto, libcamera, v4l2, test or none", c.Source)
 	}
 	return camera, append(ffmpeg, c.segment()...), nil
 }
@@ -359,10 +387,15 @@ func (s *Segments) readList() {
 
 // Run records until ctx ends, starting the recorder again (after a
 // pause) whenever it stops. Check c.Commands() first: its errors are the
-// settings'.
+// settings'. With no camera ([None]) it records nothing, and waits for
+// ctx's end.
 func Run(ctx context.Context, c Config, segments *Segments, logf func(string, ...any)) error {
 	if err := os.MkdirAll(c.Spool, 0o700); err != nil {
 		return err
+	}
+	if c.Source == None {
+		<-ctx.Done()
+		return nil
 	}
 	pause := 2 * time.Second
 	for {
