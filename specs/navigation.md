@@ -88,8 +88,25 @@ account.
   `sessionStorage` (`presence.tab`, `lib/tab_memory.dart`), and the app
   opens on it again once the tabs can show (access is known only after the
   roles load; signed out, it stays on the camera and keeps the memory for
-  later). A new browser tab, or blocked storage, starts on the Camera. The
-  Android and iOS apps don't refresh, so they always start on the Camera.
+  later). A new browser tab, or blocked storage, opens on the start tab
+  (below). The Android and iOS apps don't refresh, so they always open on
+  their start tab, the Camera.
+- **The start tab depends on where the app runs**
+  (`HomeTab.startFor`, `lib/home_tabs.dart`): what opens with access and
+  no tab remembered.
+  - **In a desktop browser: Events** (the monitoring tab), as a computer
+    is mostly used to watch.
+  - **On a mobile device: the Camera**, as a phone is mostly a camera:
+    the Android and iOS apps, and the web app in a phone's or tablet's
+    browser (Flutter's target platform is Android or iOS there).
+  - Signed out, or without access, there are no tabs, so the camera
+    shows; Events opens once access is known (after the roles load),
+    like a remembered tab. A tab remembered from before a refresh wins,
+    the Camera too.
+  - The camera page is still built first and kept alive behind Events,
+    so capture starts as before.
+  - Test: `widget_test.dart` ("the start tab…", "with nothing
+    remembered, it opens on the start tab").
   Which tabs show, the open one and the remembered one are kept by
   `HomeTabs` ([lib/home_tabs.dart](../presence_app/lib/home_tabs.dart));
   the home screen (`HomeScreen`) is in
@@ -101,7 +118,7 @@ account.
   and the "dev" label (`DevModeLabel`, `lib/home/dev_mode_label.dart`) as
   widgets of their own in `lib/home/`; `lib/main.dart` keeps `main()` and
   the app's wiring (`PresenceApp`).
-- **Camera** (the start tab): **one camera at a time** fills the
+- **Camera** (the start tab on mobile devices): **one camera at a time** fills the
   **screen above the navigation bar**, edge to edge and under the app bar,
   which is transparent over the camera, with a dark gradient scrim to keep
   its buttons readable (signed out, with no navigation bar, the whole

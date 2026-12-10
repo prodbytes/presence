@@ -38,6 +38,7 @@ import 'clips/clip_thumbnail.dart';
 import 'device_memory.dart';
 import 'events.dart';
 import 'home/home_screen.dart';
+import 'home_tabs.dart';
 import 'identity/join_link.dart';
 import 'identity/launch_url.dart';
 import 'location/device_location.dart';
@@ -81,6 +82,7 @@ class PresenceApp extends StatefulWidget {
     this.mediaIo,
     this.now,
     this.tabMemory,
+    this.startTab,
     this.auth,
     this.cloud,
     this.live,
@@ -173,6 +175,10 @@ class PresenceApp extends StatefulWidget {
   /// Overrides where the open tab is remembered across refreshes (used by
   /// tests).
   final TabMemory? tabMemory;
+
+  /// Overrides the tab the app opens on (used by tests); defaults to the
+  /// platform's ([HomeTab.platformStart]).
+  final HomeTab? startTab;
 
   /// Overrides sign-in (used by tests); defaults to Google.
   final AuthService? auth;
@@ -949,6 +955,7 @@ class _PresenceAppState extends State<PresenceApp> {
         join: _join,
         onJoinHandled: _joinHandled,
         tabMemory: widget.tabMemory,
+        startTab: widget.startTab,
         showDevice: _showDevice,
         deleteDevice: _deleteDevice,
         deleteAccount: _deleteAccount,

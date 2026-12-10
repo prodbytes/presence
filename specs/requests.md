@@ -7609,3 +7609,16 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        [Cost report](cost-report.md), [Payments API](payments-api.md),
        [Sessions](sessions.md), [Upgrade](upgrade.md) and the others that
        named the RC.
+
+517. **Open on Events in a web browser, on the Camera on a mobile device.** (2026-12-10)
+     - Asked: when the app is opened in a web browser, open the Events
+       view by default; when opened on a mobile device, open the camera
+       view by default.
+     - Changed: the start tab is `HomeTab.startFor`: Events (the
+       monitoring tab) in a desktop browser, the Camera in the Android
+       and iOS apps and in a phone's or tablet's browser (taken as a
+       mobile device). `HomeTabs` opens it once there's access, unless a
+       tab is remembered from before a refresh; signed out the camera
+       still shows alone. `HomeScreen` and `PresenceApp` take a
+       `startTab` override for tests.
+     - Specs: [Navigation](navigation.md).
