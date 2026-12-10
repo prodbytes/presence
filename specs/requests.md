@@ -7675,3 +7675,46 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        rclone ended well and the file isn't there, so "no request" is
        quiet again.
      - Specs: [Streamer](streamer.md).
+522. **Streamers: every one streams; the leader collects.** (2026-12-10)
+     - Asked: let all devices stream. The leader's function is to
+       collect videos from the devices that can't stream directly, such
+       as Blink, Reolink and GoPro cameras.
+     - Changed: `POST /api/auth/stream/credentials` gives every streamer
+       with a good key the profile's credentials (no 409 `notLeader`
+       any more), still claiming the lead as a lease does, and its
+       answer says `"leader": true|false` right after `streamLeader`,
+       both from that one claim. The streamer (`streamProfile`) gets
+       its credentials and records and uploads its own camera, with
+       live sync, whether it leads or not. One goroutine (`collect`,
+       `main_collect.go`) asks for the lease at once and every 5
+       minutes, and collects from the profile's Blink, GoPro, Reolink
+       and USB cameras in terms (`startTerm`): a term starts when the
+       lease says it leads and stops when it says another does, or
+       when the lease couldn't be renewed for 55 minutes, without
+       stopping the recording. A streamer without a camera of its own
+       is said to stay idle until it leads, not to stream. The cameras'
+       device IDs go with the credentials only during a term
+       (`Session.SetCameras`). The spool's cap (`--spool-max-mb`,
+       `stream.Streamer.Trim`) counts each pipeline's own files only,
+       not the folders of the cameras it collects from: what a former
+       leader hadn't sent waits there until it leads again, and
+       deletes none of its own camera's chunks. `keepLease` and
+       `session.ErrLeaseLapsed` are gone. Against an older auth API,
+       which still answers the 409, a streamer with a stream key waits
+       for the lead as before, never asking in a tight loop (one that
+       loses the lead there records until its next credentials renewal
+       is refused; one signed in with Google streams all along). Setup
+       says "Ready: device … streams to profile …." and, when another
+       leads, that that one collects: what the stream key's
+       credentials say, or, signed in with Google, what a lease says.
+       The app's "leader" tooltip (English, Spanish, Portuguese) says
+       what the leader does now; the camera sections' streamer pickers
+       are as they were.
+     - Specs: [Streamer leadership](streamer-leader.md),
+       [Streamer](streamer.md), [Auth API](auth-api.md),
+       [Blink cameras](blink.md), [GoPro cameras](gopro.md),
+       [Reolink cameras](reolink.md), [USB cameras](usb-cameras.md),
+       [Live sync](live-sync.md), [Device presence](device-presence.md),
+       [Device deletion](device-deletion.md), [Sign-in](sign-in.md),
+       [Plans](premium.md), [Settings](settings.md),
+       [Configuration](configuration.md), the [index](README.md).

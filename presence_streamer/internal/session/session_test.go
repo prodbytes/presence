@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,6 +24,15 @@ type fake struct {
 	streams       int
 	exchanges     int
 	expires       time.Time
+	// mu guards asked: what the stream credentials were asked with.
+	mu    sync.Mutex
+	asked []string
+}
+
+func (f *fake) lastAsked() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.asked[len(f.asked)-1]
 }
 
 func (f *fake) server(t *testing.T) (*google.Client, *presence.API) {
@@ -66,6 +76,10 @@ func (f *fake) server(t *testing.T) (*google.Client, *presence.API) {
 			w.WriteHeader(401)
 			return
 		}
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.asked = append(f.asked, string(body))
+		f.mu.Unlock()
 		fmt.Fprintf(w, `{"identityId":"us-east-1:0f3c1a2b-4d5e-4f60-8a7b-9c0d1e2f3a4b","token":"tok","tier":%q,"bucket":"user-data-test","userId":"7"}`, f.tier)
 	})
 	mux.HandleFunc("/cognito", func(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +161,52 @@ func TestStreamKeyWithoutGoogle(t *testing.T) {
 	}
 }
 
+// The cameras a streamer collects for join the profile's devices with its
+// renewals only while it collects: set when a term starts, taken back when
+// it stops, from another goroutine than the one that renews.
+func TestCamerasSentOnlyWhileSet(t *testing.T) {
+	f := &fake{tier: "premium", expires: time.Now().Add(time.Hour)}
+	_, api := f.server(t)
+	s := &Session{API: api, StreamKey: "psk_good", ProfileID: "p_q_r", DeviceID: "a_b_c"}
+	ctx := context.Background()
+	if _, err := s.Credentials(ctx); err != nil || f.lastAsked() != "p_q_r a_b_c" {
+		t.Fatalf("no cameras: asked %q, %v", f.lastAsked(), err)
+	}
+	s.SetCameras(func() []string { return []string{"blink_camera_1", "usb_camera_1"} })
+	if err := s.Register(ctx); err != nil || f.lastAsked() != "p_q_r a_b_c blink_camera_1 usb_camera_1" {
+		t.Fatalf("cameras set: asked %q, %v", f.lastAsked(), err)
+	}
+	s.SetCameras(nil)
+	if err := s.Register(ctx); err != nil || f.lastAsked() != "p_q_r a_b_c" {
+		t.Fatalf("cameras taken back: asked %q, %v", f.lastAsked(), err)
+	}
+
+	// Set and taken back while it renews (go test -race).
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for range 20 {
+			s.SetCameras(func() []string { return []string{"blink_camera_1"} })
+			s.SetCameras(nil)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range 5 {
+			if err := s.Register(ctx); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	wg.Wait()
+	if err := s.Register(ctx); err != nil || f.lastAsked() != "p_q_r a_b_c" {
+		t.Fatalf("after: asked %q, %v", f.lastAsked(), err)
+	}
+}
+
+// An older auth API lets only the leader stream: it refuses another its
+// credentials. That's the only standby: a newer one never says so.
 func TestAnotherLeaderIsStandbyNotTheEnd(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/auth/stream/credentials", func(w http.ResponseWriter, r *http.Request) {
@@ -170,7 +230,7 @@ func TestAnotherLeaderIsStandbyNotTheEnd(t *testing.T) {
 		t.Errorf("standby %v, fatal %v", Standby(err), Fatal(err))
 	}
 	if Standby(ErrFree) || Standby(errors.New("network")) {
-		t.Error("only another leader, or a lapsed lease, is standby")
+		t.Error("only an older auth API's \"another streamer leads\" is standby")
 	}
 	lease, err := s.Lease(context.Background())
 	if err != nil || lease.Leader || lease.StreamLeader.Device != "swift_gentle_fox" || lease.SilenceMs != 3600000 {

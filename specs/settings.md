@@ -107,8 +107,10 @@
   cameras** and **USB cameras**, after History (premium, cloud sync): see
   [Blink cameras](blink.md), [GoPro cameras](gopro.md), [Reolink
   cameras](reolink.md) and [USB cameras](usb-cameras.md). Each has a
-  streamer dropdown, **Leader** (the leading streamer) by default, or a
-  streamer picked for that section alone.
+  streamer dropdown, **Leader** (the [leading
+  streamer](streamer-leader.md)) by default, or a streamer picked for
+  that section alone. Only the leading streamer fetches, so a picked one
+  fetches while it leads.
 - **Language** section, after Live sync (see [Languages](i18n.md)): an
   **App language** picker: Same as the device (default), English,
   Español, Português; the app switches at once. Stored as `language:

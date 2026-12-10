@@ -63,7 +63,10 @@ app's `_deleteDevice`):
   `{remove: <device ID>, requestedAt}` in `<kind>.json`, sealed with its
   key (`CloudSync.putDeviceFile`). The camera then stops being fetched
   and registered; a Blink camera stays removed till Blink is disconnected
-  ([Blink](blink.md#on-the-streamer)).
+  ([Blink](blink.md#on-the-streamer)). A streamer reads the request only
+  while it [leads](streamer-leader.md) the profile's streamers: one that
+  doesn't lead fetches and registers no camera meanwhile, and reads it
+  when it next leads.
 - **When it can't be told** (cloud sync off, the streamer's key not here
   yet, a send that fails, no streamer's status readable), the device is
   still deleted as before, and the snack bar says so in a second line:

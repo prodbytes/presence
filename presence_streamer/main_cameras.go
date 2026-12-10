@@ -15,7 +15,7 @@ import (
 	"github.com/prodbytes/presence/presence_streamer/internal/stream"
 )
 
-// cameraRef is a camera this streamer fetches for (Blink's, GoPro's,
+// cameraRef is a camera this streamer collects from (Blink's, GoPro's,
 // Reolink's, USB ones): its device and its name; Motion its chunks through
 // the streamer's motion filter (an unattended USB camera's).
 type cameraRef struct {
@@ -28,6 +28,10 @@ type cameraRef struct {
 // spool, and every clip kept (the cameras record on motion, or by hand),
 // or, for a camera that records all along (an unattended USB camera),
 // every clip with movement in it.
+//
+// They last one term of collecting ([startTerm]): ctx and wg are the
+// term's, and once ctx ends they start nothing more, so the next term makes
+// its own. cancel is the whole streamer's, for a fatal error.
 type cameraPipelines struct {
 	base *stream.Streamer
 	// spool holds a folder per camera; kind and os are what its events say
@@ -65,6 +69,11 @@ func (p *cameraPipelines) deviceIDs() []string {
 func (p *cameraPipelines) set(cameras []cameraRef, only bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.ctx.Err() != nil {
+		// The term ended while its manager was still at work: a pipeline
+		// started now would only stop again.
+		return
+	}
 	if only {
 		keep := map[string]bool{}
 		for _, c := range cameras {
@@ -127,6 +136,10 @@ func (p *cameraPipelines) start(ctx context.Context, st *stream.Streamer, dir st
 				p.cancel(err)
 				return
 			}
+			if ctx.Err() != nil {
+				// Stopped (the camera removed, or the term over): no failure.
+				return
+			}
 			p.logf("%s: %s's settings: %v; trying again in %s", p.kind, st.DeviceID, err, pause)
 			select {
 			case <-ctx.Done():
@@ -164,8 +177,13 @@ func (p *cameraPipelines) spooled(deviceID string) int64 {
 	return total
 }
 
-// clip moves a fetched clip into its camera's spool.
+// clip moves a fetched clip into its camera's spool. Not once the term
+// ended: the clip stays where it was fetched, and the next term's manager
+// hands it over again.
 func (p *cameraPipelines) clip(_ context.Context, c cameraRef, file string) error {
+	if err := p.ctx.Err(); err != nil {
+		return err
+	}
 	p.set([]cameraRef{c}, false)
 	return os.Rename(file, filepath.Join(p.spool, c.DeviceID, filepath.Base(file)))
 }

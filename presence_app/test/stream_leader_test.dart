@@ -77,7 +77,7 @@ void main() {
     );
   });
 
-  test("Blink's streamers: the leader first, since only it streams", () {
+  test("Blink's streamers: the leader first, since only it fetches", () {
     expect(BlinkSettings.leaderFirst([other, pi], pi), [pi, other]);
     expect(BlinkSettings.leaderFirst([other, pi], null), [other, pi]);
     // A leader that isn't one of them (not Linux) changes nothing.

@@ -19,12 +19,13 @@ import (
 // virtualenv in the state folder: Debian doesn't package it).
 const blinkpyVersion = "0.25.9"
 
-// startBlink starts the Blink loop (unless --blink off): it looks for the
-// app's request in this streamer's folder, and once logged in fetches each
-// Blink camera's clips into a pipeline of its own, as a device of its own
-// (specs/streamer.md, "Blink cameras"). It returns its cameras' device IDs,
-// which join the profile's devices at each renewal, and run, which starts
-// the loop (both nil when off).
+// startBlink starts the Blink loop (unless --blink off) for a term of
+// collecting ([startTerm]: ctx and wg are the term's, cancel the whole
+// streamer's): it looks for the app's request in this streamer's folder,
+// and once logged in fetches each Blink camera's clips into a pipeline of
+// its own, as a device of its own (specs/streamer.md, "Blink cameras"). It
+// returns its cameras' device IDs, which join the profile's devices at each
+// renewal, and run, which starts the loop (both nil when off).
 func startBlink(ctx context.Context, o *options, deviceID string, key []byte, sess *session.Session,
 	folder *rclone.Folder, base *stream.Streamer, wg *sync.WaitGroup, cancel context.CancelCauseFunc,
 	logf func(string, ...any)) (cameras func() []string, run func()) {

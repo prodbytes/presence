@@ -21,16 +21,14 @@ import (
 // "free" tier, or the auth API's Premium-only 403).
 var ErrFree = presence.ErrFree
 
-// ErrLeaseLapsed is a leading streamer that couldn't renew its lease for as
-// long as a leader may be silent: another may lead by now, so it stops
-// streaming until it's granted the leadership again.
-var ErrLeaseLapsed = errors.New("the lease couldn't be renewed for nearly an hour: another streamer may lead now")
-
-// Standby says whether err means the streamer must wait for the leadership
-// (another streamer leads the profile), rather than stop.
+// Standby says whether err is an older auth API refusing the streamer its
+// credentials because another streamer leads the profile (its 409): that
+// API lets only the leader stream, so the streamer waits for the
+// leadership, rather than stop. A newer auth API gives every streamer its
+// credentials, and never says so.
 func Standby(err error) bool {
 	var notLeader presence.NotLeaderError
-	return errors.As(err, &notLeader) || errors.Is(err, ErrLeaseLapsed)
+	return errors.As(err, &notLeader)
 }
 
 // WrongProfileError is an account whose profile isn't the one asked for.
@@ -49,15 +47,15 @@ type Session struct {
 	RefreshToken string
 	ProfileID    string
 	DeviceID     string
-	// Cameras are the devices it streams for (its Blink, GoPro and Reolink cameras): with a
-	// stream key, they join the profile's devices at each renewal.
-	Cameras func() []string
-	Now     func() time.Time
+	Now          func() time.Time
 
-	mu     sync.Mutex
-	creds  presence.Credentials
-	aws    presence.AWS
-	claims google.Claims
+	mu sync.Mutex
+	// cameras are the devices it collects for ([Session.SetCameras]); nil
+	// when it collects for none.
+	cameras func() []string
+	creds   presence.Credentials
+	aws     presence.AWS
+	claims  google.Claims
 	// idToken is Google's latest ID token, for the lease (signed in with
 	// Google), and when it expires.
 	idToken        string
@@ -108,8 +106,8 @@ func CheckKey(ctx context.Context, api *presence.API, key, profileID, deviceID s
 func (s *Session) renew(ctx context.Context) error {
 	if s.StreamKey != "" {
 		var cameras []string
-		if s.Cameras != nil {
-			cameras = s.Cameras()
+		if s.cameras != nil {
+			cameras = s.cameras()
 		}
 		creds, err := CheckKey(ctx, s.API, s.StreamKey, s.ProfileID, s.DeviceID, cameras...)
 		if err != nil {
@@ -153,7 +151,9 @@ func (s *Session) refreshID(ctx context.Context) (string, google.Claims, error) 
 }
 
 // Lease renews or asks for the device's leadership of the profile's
-// streamers: only the leader streams.
+// streamers: every streamer streams its own camera, and the leader alone
+// collects from the cameras that can't stream by themselves (Blink, GoPro,
+// Reolink, USB).
 func (s *Session) Lease(ctx context.Context) (presence.Lease, error) {
 	if s.StreamKey != "" {
 		return s.API.StreamLease(ctx, s.StreamKey, s.ProfileID, s.DeviceID)
@@ -171,8 +171,19 @@ func (s *Session) Lease(ctx context.Context) (presence.Lease, error) {
 	return s.API.ProfileLease(ctx, idToken, s.DeviceID)
 }
 
-// Register renews now, so new cameras (Cameras) join the profile's
-// devices at once.
+// SetCameras sets the devices the streamer collects for (its Blink, GoPro,
+// Reolink and USB cameras) while it leads the profile's streamers: with a
+// stream key, they join the profile's devices at each renewal. nil, when it
+// stops collecting, sends none any more. It may be called while the session
+// renews: a renewal under way ends first.
+func (s *Session) SetCameras(cameras func() []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cameras = cameras
+}
+
+// Register renews now, so new cameras ([Session.SetCameras]) join the
+// profile's devices at once.
 func (s *Session) Register(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -212,8 +223,8 @@ func (s *Session) UserID() string {
 
 // Fatal says whether err means the streamer must stop streaming: a free
 // profile, another profile, a device past the plan's limit, or a sign-in
-// that no longer works; or another
-// streamer leading the profile ([Standby]: it waits for the leadership).
+// that no longer works; or an older auth API refusing it because another
+// streamer leads the profile ([Standby]: it waits for the leadership).
 // Other errors (the network) pass.
 func Fatal(err error) bool {
 	var wrong WrongProfileError

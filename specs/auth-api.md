@@ -84,17 +84,22 @@ them while the health stack imports them. The API's routes:
   the profile's credentials for it, with no Google sign-in on the Pi.
   Premium (or Pro) only: a free member's key request, and a free owner's
   profile's stream credentials, get 403; so does a streamer past the
-  plan's device limit ([Plans](premium.md#devices)). Only the profile's
-  leading streamer gets credentials; another gets 409 (`"reason":
-  "notLeader"`). The body names the profile, the device and up to 16
-  cameras; one that isn't that (or is longer than they can be) gets 400.
+  plan's device limit ([Plans](premium.md#devices)). Every streamer of
+  the profile gets credentials, whether it leads the profile's streamers
+  or not; the answer says who leads (`streamLeader`) and, right after it,
+  whether that's the streamer asking (`"leader": true|false`). The body
+  names the profile, the device and up to 16 cameras; one that isn't that
+  (or is longer than they can be) gets 400.
 - **`POST /api/auth/stream/lease`** (no authorizer, the stream key) and
   **`POST /api/auth/profile/stream-lease`** (a member's session, premium):
-  a streamer asks for or renews the profile's leadership; a leader silent
-  for an hour, or with less memory than the streamer says
-  (`X-Presence-Memory`, also on the stream credentials), is replaced. The
-  credentials answers carry the leader
-  (`streamLeader`). See [Streamer leadership](streamer-leader.md).
+  a streamer asks for or renews the profile's leadership (the leader is
+  the one streamer that collects from the profile's Blink, GoPro, Reolink
+  and USB cameras); a leader silent for an hour, or with less memory than
+  the streamer says (`X-Presence-Memory`, also on the stream credentials,
+  which claim the lead the same way), is replaced. The credentials
+  answers carry the leader (`streamLeader`); the phones' never claim it
+  and have no `leader` field. See [Streamer
+  leadership](streamer-leader.md).
 - **`POST /api/auth/account/delete`** (`ProfileHandler`, any verified
   account, the body the profile ID the app shows): deletes the caller's
   account. A linked account leaves the profile (its link and its own
@@ -348,6 +353,13 @@ attempt.)
   - account deletion ends every deleted account's sign-ins (the owner's
     every account's, a linked account's own), and stops with 503 when
     Apple can't be told (`ProfileTest`);
+  - streamers (`ProfileTest`): every streamer with its key gets the
+    profile's credentials, the first to ask `"leader":true` and another
+    `"leader":false` with `streamLeader` naming the first; the lead taken
+    from a leader silent for more than an hour, with less memory, or
+    deleted, by a lease or by the credentials request; the phones' answer
+    without a `leader` field (see [Streamer
+    leadership](streamer-leader.md#tests));
   - sessions: the exchange, the session token, refresh tokens and
     Apple's revocation (`SessionTest`; see [Sessions](sessions.md#verified));
   - a failing store answers a sanitized 502.

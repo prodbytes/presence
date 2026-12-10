@@ -9,12 +9,15 @@ OS **32-bit (armhf)** and **64-bit (arm64)**, Bookworm or newer, on every Pi
 from the Zero to the 5. The [Raspberry Pi camera](raspberry-pi.md) `.deb`
 (the web app in a kiosk) is the other way to make a Pi a camera.
 
-**One streamer streams per profile:** the leader, which the auth API
-grants, preferring the one with the most memory. The others wait until a
-leader offline for an hour (or deleted) leaves them its place. See
-[Streamer leadership](streamer-leader.md).
+**Every streamer of a profile streams** its own camera. **One of them
+leads** (the auth API says which, preferring the one with the most
+memory), and the leader also collects the videos of the cameras that
+can't stream by themselves: the profile's [Blink](blink.md),
+[GoPro](gopro.md), [Reolink](reolink.md) and [USB](usb-cameras.md)
+cameras. A leader offline for an hour (or deleted) leaves its place to
+another. See [Streamer leadership](streamer-leader.md).
 
-While it leads, the streamer is on [live sync](live-sync.md) (MQTT, AWS
+Leading or not, the streamer is on [live sync](live-sync.md) (MQTT, AWS
 IoT Core) as an always-connected device: each event it stores reaches the
 profile's devices within a second, and it answers [device
 presence](device-presence.md)'s pings, so it shows live. See **Live
@@ -53,7 +56,7 @@ streamer get its profile's credentials with no Google account:
 - **Used by the streamer** (`POST /api/auth/stream/credentials`, no
   authorizer: `Authorization: Bearer <key>`, the body `<profile ID>
   <device ID> [<camera device ID>...]`: the IDs after its own are the
-  cameras it streams for, its [Blink](blink.md), [GoPro](gopro.md),
+  cameras it collects from while it leads, its [Blink](blink.md), [GoPro](gopro.md),
   [Reolink](reolink.md) and [USB](usb-cameras.md) cameras, up to 16, which join the profile's
   devices too; the body is read up to 1205 characters, enough for 16
   cameras with the longest IDs, and a longer one gets a 400): when the key's hash is that device's (compared in
@@ -61,9 +64,11 @@ streamer get its profile's credentials with no Google account:
   does for that device (which joins the profile's devices), tiered by the
   profile owner's roles in rbacr, plus `userId`, the `sub` of who made the
   key (the events' `userId`). Anything else is the same 401. Throttled to
-  2 requests/s (burst 10). **Only the profile's leading streamer** gets
-  them: another gets 409 (`"reason": "notLeader"`) and waits, asking `POST
-  /api/auth/stream/lease` ([Streamer leadership](streamer-leader.md)).
+  2 requests/s (burst 10). **Every streamer of the profile gets them**,
+  leading or not: the answer also says who leads (`streamLeader`) and
+  whether that's this streamer (`"leader": true|false`), and the streamer
+  goes on asking `POST /api/auth/stream/lease` to know when it does
+  ([Streamer leadership](streamer-leader.md)).
 - **Revoked** when the device is deleted in the app
   ([Device deletion](device-deletion.md); `POST
   /api/auth/profile/devices/remove` deletes its key), or replaced by a new
@@ -75,11 +80,14 @@ streamer get its profile's credentials with no Google account:
 
 ## Starting it
 
-`presence-streamer` (or `presence-streamer run`) streams, once it leads
-the profile's streamers; until then it waits, asking every 5 minutes
-([Streamer leadership](streamer-leader.md)).
+`presence-streamer` (or `presence-streamer run`) streams, whether it
+leads the profile's streamers or not; it asks for the lead every 5
+minutes, and collects from the profile's Blink, GoPro, Reolink and USB
+cameras while it has it ([Streamer leadership](streamer-leader.md)).
 `presence-streamer setup` does everything before the streaming and exits
-(a key whose streamer would wait is still ready).
+("Ready: device … streams to profile ….", and who collects when another
+streamer leads: with a stream key that's what its credentials say, and
+signed in with Google what a lease says, asked then).
 
 **With a stream key** (`--profile`, `--device-id` and `--key`, or
 `PRESENCE_STREAMER_PROFILE`, `_DEVICE_ID`, `_KEY`), as the app's command
@@ -100,8 +108,8 @@ mid-run ends the run, as a free tier does):
 - `{"error": "streamers are Premium only"}` is a **free profile**:
   exit 3 ("this profile is free: …").
 - `"reason": "deviceLimit"` is a **device past the plan's limit**: exit 2
-  ("the auth API refused this device: … remove a device in the app, or
-  upgrade the plan"). Trying again wouldn't help until someone does.
+  ("the auth API refused this device: … (remove a device in the app, or
+  upgrade the plan)"). Trying again wouldn't help until someone does.
 - Any other 403, and 5xx, is an error that passes: retried in the run,
   exit 1 at the start (the service restarts it).
 Neither 3 nor 2 is restarted by the service, so a free or full profile's
@@ -186,11 +194,16 @@ ffmpeg's test pattern, or a video file played in a loop (`--device`), for
 development.
 
 **No camera** (`none`, asked for or what `auto` found): the streamer
-records nothing of its own and runs everything else: it leads, renews its
-credentials, and fetches and syncs its [Blink](blink.md),
-[GoPro](gopro.md), [Reolink](reolink.md) and [USB](usb-cameras.md)
-cameras' videos. It says so once ("camera: none found: nothing is recorded
-here…"). When `auto` found none, it looks again every minute
+records nothing of its own and runs everything else: it renews its
+credentials, stays on live sync, asks for the lead and, while it leads,
+fetches and syncs the profile's [Blink](blink.md), [GoPro](gopro.md),
+[Reolink](reolink.md) and [USB](usb-cameras.md) cameras' videos. Without
+the lead it's up and idle until the lead is its own. It says so once
+("camera: none found: nothing is recorded here; while this streamer leads
+the profile's streamers, the cameras it collects from (Blink, GoPro,
+Reolink, USB) are synced…"), and what it logs about who leads says "this
+one has no camera of its own and stays idle until it leads", not that it
+streams ([Streamer leadership](streamer-leader.md#on-the-streamer)). When `auto` found none, it looks again every minute
 (`cameraEvery`), and when a camera is there it stops (exit 0, "a camera is
 there now: starting again to record it") so the service starts it again,
 recording. `--source none` never looks. A camera that goes away while it
@@ -347,7 +360,22 @@ Pi 4 and earlier), else libx264. A Pi 5 has no encoder.
   given up, deleted, so it doesn't hold up the chunks after it; a detector
   that doesn't start at all (OpenCV or the models missing) gives up
   nothing. On a stop, the detector is killed at once. Chunks wait in the spool meanwhile, up to
-  `--spool-max-mb` (2 GB). Past that, the oldest are deleted unsent.
+  `--spool-max-mb` (2 GB). Past that, the oldest are deleted unsent
+  ("…: the spool is full (… MB), deleted unsent").
+- **The cap is each pipeline's own** (`stream.Streamer.Trim`): it counts
+  the files right in that pipeline's spool, and no folder in it. The
+  streamer's own chunks are in `spool/`, and each camera it collects from
+  ([Blink](blink.md), [GoPro](gopro.md), [Reolink](reolink.md),
+  [USB](usb-cameras.md)) has a folder there, `spool/<kind>/<device>/`,
+  with a pipeline and the same cap of its own. So a camera's backlog
+  never deletes the streamer's own chunks, nor another camera's: the
+  clips a former leader hadn't sent stay in their folders, with no
+  pipeline, until it leads again ([Streamer
+  leadership](streamer-leader.md#known-limitations)), and take none of
+  the room its own camera's chunks have. The spool can hold
+  `--spool-max-mb` once for the streamer and once for each camera. The
+  keyframes of a search under way (a folder beside their chunk) aren't
+  counted either: they're small, and gone with the search.
 - **The device's settings** (`devices/<deviceId>/settings.json`: its ID,
   profile, `config: {"version": 1}`, location and **`mediaKey`**) go up at
   each start, retried until they're there. The profile's other devices read
@@ -595,8 +623,8 @@ paths (`python`, `rclone`, `ffmpeg`, `ffprobe`, `rpicam-vid`, `detector`,
 
 `internal/livesync` (with `internal/mqtt`, `internal/ws` and
 `internal/sigv4`, standard library only), started by `streamCamera`
-(`main_live.go`) while the streamer leads the profile, as the app's
-`LiveSync` for an always-connected device (an admin's):
+(`main_live.go`) on every streamer, leading the profile's streamers or
+not, as the app's `LiveSync` for an always-connected device (an admin's):
 
 - **Connects** to `wss://<IoT endpoint>/mqtt`, presigned with SigV4
   (service `iotdevicegateway`, only `host` signed, valid 1 h, the session
@@ -611,8 +639,9 @@ paths (`python`, `rclone`, `ffmpeg`, `ffprobe`, `rpicam-vid`, `detector`,
 - **Subscribes** (QoS 1) to the profile's `requests` topic only: it takes
   no other device's events or `copied` acks. A refused subscription is
   logged and leaves the connection up for publishing.
-- **Publishes** each event it stores (its own camera's, and its Blink,
-  GoPro and Reolink cameras'), once the event's JSON is verified in the
+- **Publishes** each event it stores (its own camera's, and those of the
+  Blink, GoPro, Reolink and USB cameras it collects from while it leads),
+  once the event's JSON is verified in the
   bucket (`stream.Streamer.Publish`), on `events` at QoS 1, in the app's
   format: `v` 1, `kind` `event`, `deviceId` (the streamer's), `identityId`,
   `sentAt`, `key` (the event's object key), `etag` (the uploaded JSON's
@@ -639,8 +668,8 @@ paths (`python`, `rclone`, `ffmpeg`, `ffprobe`, `rpicam-vid`, `detector`,
   2 min, each attempt with fresh credentials and a newly signed URL, each
   step within 15 s; logged on the first failure of a streak and every
   tenth. **Renews** the connection 2 min before the credentials expire
-  (the session renews them 5 min before). It stops with the streaming (a
-  stop, or another streamer taking the lead).
+  (the session renews them 5 min before). It stops with the streamer, not
+  when another streamer takes the lead.
 - **Never logs a secret:** the URL (whose query holds the credentials) is
   never quoted, and any query in an error is cut (`?…`), as the app's
   `LiveSync.redact`.
@@ -655,23 +684,29 @@ paths (`python`, `rclone`, `ffmpeg`, `ffprobe`, `rpicam-vid`, `detector`,
 
 ## Blink cameras
 
-A streamer the app's Settings pick also fetches a Blink account's
-cameras' clips, each camera a device of its own: see
+The streamer the app's Settings pick also fetches a Blink account's
+cameras' clips, each camera a device of its own, **while it leads the
+profile's streamers** ([Streamer leadership](streamer-leader.md)): see
 [Blink cameras](blink.md).
 
 ## GoPro and Reolink cameras
 
-A streamer the app's Settings pick also fetches GoPro and Reolink cameras'
-videos over its network, each camera a device of its own: see
+The streamer the app's Settings pick also fetches GoPro and Reolink cameras'
+videos over its network, each camera a device of its own, while it leads
+the profile's streamers: see
 [GoPro cameras](gopro.md) and [Reolink cameras](reolink.md). Both are
 kinds of the `netcam` package (`main_netcams.go`), and Blink's, GoPro's,
 Reolink's and USB cameras share the per-camera pipelines
 (`main_cameras.go`): every clip kept (`KeepAll`), with no motion filter,
-except an unattended USB camera's, below.
+except an unattended USB camera's, below. All four are started together,
+for a term of collecting, when the lease says the streamer leads, and
+stopped when it says another does (`main_collect.go`); the streamer's own
+recording and uploads go on either way.
 
 ## USB cameras
 
-A streamer the app's Settings pick also fetches the videos of
+The streamer the app's Settings pick also fetches, while it leads the
+profile's streamers, the videos of
 still-image cameras plugged into it by USB (PTP/MTP: a GoPro HERO5 to
 HERO8, most digital cameras), with no network or address: it detects
 them (the kernel's USB list, then `gphoto2 --auto-detect`), the app adds
@@ -723,7 +758,18 @@ cameras](usb-cameras.md) (the `usbcam` package, `main_usbcams.go`).
   - **records:** the JSON and keys, day partitions;
   - **Google:** the device flow against a fake;
   - **API and session:** auth API and Cognito clients, renewal before
-    expiry, a free profile and another profile fatal;
+    expiry, a free profile and another profile fatal; the stream
+    credentials' `leader` and `streamLeader` read; the collected cameras
+    sent with a renewal only while set (`Session.SetCameras`);
+  - **leadership** (`main_test.go`, `main_collect_test.go`): a streamer
+    streams whoever leads, without asking for the lease first; it asks
+    for the lease at once and collects only while the lease says it
+    leads, in terms that start and stop without stopping the streamer,
+    the next never before the last one's stop has ended; a lease that
+    couldn't be renewed for the hour less one ask, and not sooner, stops
+    the term only; a lease refused for good stops the streamer; one
+    without a camera isn't said to stream; and the waiting kept for an
+    older auth API: see [Streamer leadership](streamer-leader.md#tests);
   - **recorder:** each source and encoder's commands, `auto` settling on
     the camera module, the USB camera or none, none recording nothing,
     chunk names, finished
@@ -745,10 +791,13 @@ cameras](usb-cameras.md) (the `usbcam` package, `main_usbcams.go`).
     mode; a stop after the last upload deleting the chunk at the next try
     without uploading again; a search failing 3 times given up, but not a
     detector that's down; a broken chunk deleted, a cancelled probe not;
-    the spool cap; the settings' key;
+    the spool cap, which the folders of the cameras it collects from
+    don't count toward (`TestTrimLeavesTheCamerasSpoolsOut`); the
+    settings' key;
   - **cameras** (`main_cameras_test.go`): a Blink, GoPro, Reolink and USB
     camera's clip through its camera's pipeline, its first upload failing verification, stored
-    once verified and then deleted from the device;
+    once verified and then deleted from the device; a clip that comes
+    after its term of collecting ended left where it was fetched;
   - **live sync:** the presigned URL equal to the app's test vector;
     the WebSocket (masking both ways, 16- and 64-bit lengths, fragments
     with a ping between them answered, empty messages, a close; text,
@@ -871,8 +920,10 @@ cameras](usb-cameras.md) (the `usbcam` package, `main_usbcams.go`).
 
 ## Known limitations
 
-- **One streamer per profile streams** at a time; see [Streamer
-  leadership](streamer-leader.md#known-limitations) for its own.
+- **One streamer per profile collects** from its Blink, GoPro, Reolink
+  and USB cameras at a time, the leader; see [Streamer
+  leadership](streamer-leader.md#known-limitations) for what follows from
+  that.
 - **Live sync isn't verified against AWS IoT yet**, only against the
   fake broker (as the app's own tests); the Release builds carry the
   endpoint once the repository variable `IOT_ENDPOINT` is set.
@@ -882,8 +933,6 @@ cameras](usb-cameras.md) (the `usbcam` package, `main_usbcams.go`).
   bucket (15 s), as before.
 - **Its Blink, GoPro, Reolink and USB cameras don't answer pings**: only the
   streamer's own device shows live; the cameras show from their events.
-- **No live sync while it waits** for the lead: a standby streamer has no
-  credentials, so it doesn't show live.
 - **Unattended sign-in lasts as long as Google's refresh token.** An OAuth
   app in Google's "Testing" status has its refresh tokens expire after 7
   days: publish it. A revoked or expired one stops the streamer (exit 2)

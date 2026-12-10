@@ -3,6 +3,7 @@ package presence
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -170,6 +171,57 @@ func TestStreamCredentials(t *testing.T) {
 		if !strings.HasPrefix(a, "POST /api/auth/stream/credentials ") {
 			t.Fatalf("asked %q", a)
 		}
+	}
+}
+
+// Every streamer gets its credentials, and they say whether it leads the
+// profile's streamers, and who does. An older auth API answers only the
+// leader, and a 409 to another.
+func TestStreamCredentialsSayWhoLeads(t *testing.T) {
+	const answer = `{"identityId":"us-east-1:0f3c1a2b-4d5e-4f60-8a7b-9c0d1e2f3a4b","token":"tok","deviceLimit":50,"devices":["calm_quiet_otter"],"tier":"premium","bucket":"user-data-test"`
+	answers := map[string]string{
+		"leader":  answer + `,"streamLeader":{"device":"calm_quiet_otter","seenAt":7},"leader":true,"userId":"1234"}`,
+		"another": answer + `,"streamLeader":{"device":"swift_gentle_fox","seenAt":7},"leader":false,"userId":"1234"}`,
+		"none":    answer + `,"leader":false,"userId":"1234"}`,
+		"older":   answer + `,"streamLeader":{"device":"calm_quiet_otter","seenAt":7},"userId":"1234"}`,
+	}
+	which := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if which == "refused" {
+			w.WriteHeader(409)
+			w.Write([]byte(`{"error":"another streamer leads this profile","reason":"notLeader","streamLeader":{"device":"swift_gentle_fox","seenAt":7}}`))
+			return
+		}
+		w.Write([]byte(answers[which]))
+	}))
+	defer srv.Close()
+	api := &API{BaseURL: srv.URL}
+	for _, c := range []struct {
+		which, leader string
+		leads         bool
+	}{
+		{"leader", "calm_quiet_otter", true},
+		{"another", "swift_gentle_fox", false},
+		{"none", "", false},
+		{"older", "calm_quiet_otter", false},
+	} {
+		which = c.which
+		got, err := api.StreamCredentials(context.Background(), "psk_k", "automatic_paranoid_axolotl", "calm_quiet_otter")
+		leader := ""
+		if got.StreamLeader != nil {
+			leader = got.StreamLeader.Device
+		}
+		if err != nil || got.Leader != c.leads || leader != c.leader || got.UserID != "1234" || !got.Premium() {
+			t.Errorf("%s: %+v, led by %q, %v", c.which, got, leader, err)
+		}
+	}
+
+	which = "refused"
+	_, err := api.StreamCredentials(context.Background(), "psk_k", "automatic_paranoid_axolotl", "calm_quiet_otter")
+	var notLeader NotLeaderError
+	if !errors.As(err, &notLeader) || notLeader.Leader == nil || notLeader.Leader.Device != "swift_gentle_fox" ||
+		err.Error() != "another streamer, swift_gentle_fox, leads this profile" {
+		t.Errorf("an older auth API's refusal: %v", err)
 	}
 }
 

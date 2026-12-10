@@ -1,6 +1,7 @@
 // Package blink makes a Blink account's cameras Presence devices
 // (specs/streamer.md, "Blink cameras"): one streamer of the profile, the one
-// the app's Settings pick, logs in to Blink with blinkpy (the
+// the app's Settings pick, while it leads the profile's streamers
+// (specs/streamer-leader.md), logs in to Blink with blinkpy (the
 // presence-blink.py helper), and every camera becomes a device of its own,
 // with an ID made here, whose clips go through the same chunk pipeline as
 // the Pi's own recordings.

@@ -77,7 +77,7 @@ class BlinkSettings extends StatefulWidget {
 
   /// The streamers that can fetch Blink's clips: the profile's Linux
   /// devices (Blink cameras say "Blink", not Linux), the leading one first
-  /// ([DeviceSlots.leader]): only the leader streams.
+  /// ([DeviceSlots.leader]): only the leader fetches.
   static List<String> streamersOf(
     EventLog log,
     CloudSync sync,

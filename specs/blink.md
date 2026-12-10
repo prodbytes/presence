@@ -66,7 +66,10 @@ premium profile with cloud sync, not in DEV:
 ## On the streamer
 
 `blink` package ([blink.go](../presence_streamer/internal/blink/blink.go))
-and `main_blink.go`; on unless `--blink off`:
+and `main_blink.go`; on unless `--blink off`, and only while the streamer
+[leads](streamer-leader.md#on-the-streamer) the profile's streamers
+(started when it gains the lead and stopped when it loses it, its own
+recording going on all along):
 
 - **Every 30 s** it looks for the request in its folder (`rclone copyto`,
   `Folder.Get`), opens it with its key, and handles a newer one than the
@@ -86,8 +89,8 @@ and `main_blink.go`; on unless `--blink off`:
   whatever happened, so the password doesn't stay there. A wrong password
   or PIN: the status says so, and nothing is kept.
 - **Each camera a device:** a new device ID (`ids.NewDevice`, the app's
-  words) the first time it's seen, kept in `blink-state.json`. The
-  cameras' IDs go with the streamer's credentials requests
+  words) the first time it's seen, kept in `blink-state.json`. While it
+  leads, the cameras' IDs go with the streamer's credentials requests
   (`POST /api/auth/stream/credentials`, after its own ID: see
   [Streamer](streamer.md#the-stream-key)), so they join the profile's
   devices, at once when a camera is new (`Session.Register`). With a Google
@@ -184,7 +187,10 @@ and `main_blink.go`; on unless `--blink off`:
 - **Only the leading streamer fetches.** Blink's login stays on the
   streamer that logged in: when another takes the lead, the section (on
   Leader) shows the new leader, not connected, and you connect again. A
-  streamer picked by hand fetches only while it leads.
+  streamer picked by hand fetches only while it leads. The streamer that
+  led goes on streaming its own camera; clips it had fetched and not yet
+  uploaded wait on it until it leads again ([Streamer
+  leadership](streamer-leader.md#known-limitations)).
 
 - **Not tried with a real Blink account yet.**
 - Clips stored on a Sync Module's USB drive (no Blink subscription) aren't
