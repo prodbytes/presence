@@ -219,9 +219,13 @@ jobs:
           - target: deb
             name: linux-arm64
             os: ubuntu-22.04-arm
+          # The image with Xcode 27: `macos-latest` (macOS 26) has only
+          # Xcode 26, and App Store Connect warns about every upload built
+          # with an iOS SDK older than 27 (ITMS-90725), refusing them from
+          # April 2027.
           - target: ios
             name: ios
-            os: macos-latest
+            os: xcode-27
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
       TARGET: ${{ matrix.target }}
@@ -243,6 +247,24 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+
+      # Xcode 27.2, not the image's default, so the build doesn't change
+      # with the image. An iOS SDK older than IOS_SDK_MIN fails here, not
+      # as a warning after the upload.
+      - if: matrix.target == 'ios'
+        name: Select Xcode
+        env:
+          XCODE_VERSION: "27.2"
+          IOS_SDK_MIN: "27"
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK $sdk"
+          if [[ ! "$sdk" =~ ^[0-9]+(\.[0-9]+)*$ ]] || (( ${sdk%%.*} < IOS_SDK_MIN )); then
+            echo "::error::The iOS SDK is $sdk: App Store Connect wants $IOS_SDK_MIN or later"
+            exit 1
+          fi
 
       - name: Install Flutter ${{ env.FLUTTER_VERSION }}
         run: |
