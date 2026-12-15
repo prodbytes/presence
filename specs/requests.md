@@ -7728,7 +7728,6 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        now counts as its answer (`DeviceGrabs.asked(everyone:)`), at once,
        instead of "No answer" after 90 s.
      - Specs: [Device grabs](device-grabs.md).
-<<<<<<< HEAD
 524. **Blink: a refused login is tried again.** (2026-12-15)
      - Asked: verify that Blink camera videos are being fetched and
        uploaded.
@@ -7746,7 +7745,6 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        again every 1h0m0s`). A new login from the app still clears it at
        once.
      - Specs: [Blink cameras](blink.md).
-=======
 525. **Replace Floci with AWS's own emulator: evaluated, Floci stays.** (2026-12-15)
      - Asked: replace Floci with the new AWS emulator, the official one
        from AWS.
@@ -7759,4 +7757,3 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        chose to keep Floci for now. The spec records what was found and
        when to try again.
      - Specs: [Local CDN](local-cdn.md).
->>>>>>> origin/main
