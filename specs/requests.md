@@ -7772,3 +7772,14 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        fetch or login; the saved login is kept (the same token format).
        The helper is unchanged.
      - Specs: [Blink cameras](blink.md).
+527. **iOS: built with the iOS 27 SDK (ITMS-90725).** (2026-12-15)
+     - Asked: App Store Connect's warning ITMS-90725 on the uploaded
+       build: built with the iOS 26.5 SDK, and from April 2027 uploads
+       must be built with the iOS 27 SDK (Xcode 27) or later.
+     - Found: the Release workflow's iOS job ran on `macos-latest`, which
+       is macOS 26 with Xcode 26 only. GitHub's `xcode-27` image has
+       Xcode 27.0 to 27.2.
+     - Changed: the iOS job runs on `xcode-27` and selects Xcode 27.2
+       (the iOS 27.2 SDK, the Xcode the app is built with on the Mac); it
+       fails before the build when the iOS SDK is older than 27.
+     - Specs: [Release](release.md).

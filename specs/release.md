@@ -36,11 +36,17 @@ app binaries with `make` and publishes them as a GitHub release.
 - **Builds:** one job per target, all with Flutter 3.47.5 (cloned at its
   tag, and checked to be the pinned commit `6a19cca5…`, `FLUTTER_COMMIT`,
   so a moved tag fails the build): `web` and `android` (JDK 17) on `ubuntu-latest`, `ios` on
-  `macos-latest`, and `linux` (GTK build packages) twice, x64 on
+  `xcode-27`, and `linux` (GTK build packages) twice, x64 on
   `ubuntu-22.04` and arm64 on `ubuntu-22.04-arm` (Flutter doesn't
   cross-compile Linux desktop). Each runs `make <target>`; the arm64 one
   runs `make deb`, which builds the bundle and packages it as the
   [Raspberry Pi camera](raspberry-pi.md) `.deb`.
+  - iOS builds with **Xcode 27.2** (the iOS 27.2 SDK), which the job
+    selects on GitHub's `xcode-27` image: `macos-latest` (macOS 26) has
+    only Xcode 26, and App Store Connect warns about every upload built
+    with an iOS SDK older than 27 (ITMS-90725) and refuses them from
+    April 2027. The job fails before the build when the selected iOS SDK
+    is older than 27.
   - Linux builds on 22.04 because the bundle needs at least the GLib and
     glibc it was built against. A 24.04 build (GLib 2.80) fails on
     Debian 12 / Raspberry Pi OS Bookworm (GLib 2.74) with
