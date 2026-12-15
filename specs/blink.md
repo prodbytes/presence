@@ -76,10 +76,16 @@ recording going on all along):
   last it handled (`requestedAt`).
 - **Login:** the helper, `presence-blink.py`
   ([detector/presence-blink.py](../presence_streamer/detector/presence-blink.py)),
-  runs blinkpy **0.25.9** in its own virtualenv in the state folder
+  runs blinkpy **0.26.0** in its own virtualenv in the state folder
   (`blink-venv`, made the first time: `python3 -m venv`, then `pip install
-  blinkpy==0.25.9`; Debian doesn't package blinkpy, so the package
-  suggests `python3-venv`). It gets `{email, password}` on its standard
+  blinkpy==0.26.0`; Debian doesn't package blinkpy, so the package
+  suggests `python3-venv`). A streamer that installed another version
+  installs this one, over it, at its next fetch or login (the folder's
+  `.blinkpy-<version>` mark, `ensureBlinkpy`). **0.26.0 is the least that
+  fetches clips:** Blink moved its clip list
+  (`/api/v4/accounts/<id>/media`), and to 0.25.9's request
+  (`/api/v1/…/media/changed`) it answers an empty list, with no error, so
+  a streamer on it logged in, listed the cameras and fetched nothing. It gets `{email, password}` on its standard
   input, never a file or the command line. When Blink sends a 2FA PIN, the
   helper says `pin-required` and waits (blinkpy's OAuth state is in
   memory): the streamer says so in the status, waits up to 10 minutes for
@@ -189,9 +195,16 @@ recording going on all along):
   a picked one that's gone gives way to the leader. `config_test.dart`:
   `IntegrationsConfig` round-trips, ignoring unknown integrations and bad
   IDs.
+- `main_blink_test.go`: blinkpy installed once at the version wanted,
+  and again over an older release's 0.25.9.
 - By hand: the helper with blinkpy 0.25.9 reached Blink, which refused a
   made-up login (`exit 2`, no token kept); `fetch --skip` with a stubbed
   blinkpy downloaded only the cameras not skipped.
+- **With a real Blink account** (2026-12-15, the Pi 4, the login saved
+  with 0.25.9 on 2026-10-18): 0.25.9 listed the four cameras and no clip;
+  0.26.0, with the same saved login (the token's format didn't change),
+  listed the day's two clips and the helper's `fetch` downloaded both
+  (571 and 520 KB MP4s).
 
 ## Known limitations
 
@@ -203,7 +216,6 @@ recording going on all along):
   uploaded wait on it until it leads again ([Streamer
   leadership](streamer-leader.md#known-limitations)).
 
-- **Not tried with a real Blink account yet.**
 - Clips stored on a Sync Module's USB drive (no Blink subscription) aren't
   fetched: blinkpy's cloud clip list only.
 - A removed camera comes back only with a disconnect and a new connect,
