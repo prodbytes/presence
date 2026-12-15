@@ -7728,3 +7728,20 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        now counts as its answer (`DeviceGrabs.asked(everyone:)`), at once,
        instead of "No answer" after 90 s.
      - Specs: [Device grabs](device-grabs.md).
+524. **Blink: a refused login is tried again.** (2026-12-15)
+     - Asked: verify that Blink camera videos are being fetched and
+       uploaded.
+     - Found: they weren't. The last Blink clip in the cloud was stored
+       on 2026-11-12; on 2026-12-05 the collecting streamer (the Pi 4)
+       marked its saved Blink login refused after one failed start and
+       never fetched again, with nothing in its log. The login still
+       worked: the helper's `cameras` with it listed the account's four
+       cameras on 2026-12-15.
+     - Changed: a refused login is tried again every hour
+       (`Blink.Retry`, and at once when the streamer starts); when Blink
+       takes it the mark is cleared, fetching goes on from where it got
+       to and the status says connected. The refusal and the recovery
+       are logged (`blink: Blink refused the saved login; trying it
+       again every 1h0m0s`). A new login from the app still clears it at
+       once.
+     - Specs: [Blink cameras](blink.md).

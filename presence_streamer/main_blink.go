@@ -62,7 +62,8 @@ func startBlink(ctx context.Context, o *options, deviceID string, key []byte, se
 		},
 		Poll:  30 * time.Second,
 		Every: o.blinkEvery, Backfill: 24 * time.Hour, PINWait: 10 * time.Minute,
-		Logf: logf,
+		Retry: time.Hour,
+		Logf:  logf,
 	}
 	// The cameras known from before: pipelines now, and devices of the
 	// profile at the next renewal.

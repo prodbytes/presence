@@ -141,8 +141,17 @@ recording going on all along):
   stays in `blink-incoming/` unsent; a download cut off (`.part`) is
   deleted there, and fetched again while Blink lists it (where fetching
   got to moves on only after a whole fetch).
-- **A token Blink refuses** (the helper exits 2): fetching stops, and the
-  status says "log in again", till a new login.
+- **A token Blink refuses** (the helper exits 2): the status says "log
+  in again" and the 2-minute fetching stops, but the saved login is
+  **tried again every hour** (`Retry`), and at once when the streamer
+  restarts. A failed start isn't always a dead login: blinkpy says the
+  same when Blink or the network is out for a moment. When Blink takes
+  it, fetching goes on from where it got to and the status says
+  connected again, with no new login; a new login from the app does the
+  same at once. The streamer's log says when it was refused and when it
+  was taken again. (Until 2026-12-15 one refusal stopped fetching for
+  good: a streamer whose login still worked fetched nothing from 5 Dec
+  on.)
 - **Disconnect:** the token goes, and the cameras removed are forgotten;
   the other cameras' devices and events stay.
 
@@ -152,7 +161,9 @@ recording going on all along):
   request (the request deleted after, the password in no file), the
   cameras' devices (a new camera from a fetch gets one too), clips handed
   to their camera's device, the same request not handled twice; a wrong
-  password said and nothing kept; a refused token stops fetching;
+  password said and nothing kept; a refused token stops fetching, is
+  tried again only after an hour, fetches again once Blink takes it
+  (kept across a restart) and, still refused, stays so, said once;
   disconnect forgets the token; a camera removed leaves the status and the
   cameras registered, is remembered across a restart, is skipped by the
   helper (`--skip`) and its clip deleted, not handed over, isn't added
