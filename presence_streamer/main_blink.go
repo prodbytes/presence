@@ -16,8 +16,12 @@ import (
 )
 
 // blinkpyVersion is the blinkpy installed for the Blink helper (in its own
-// virtualenv in the state folder: Debian doesn't package it).
-const blinkpyVersion = "0.25.9"
+// virtualenv in the state folder: Debian doesn't package it). A streamer
+// that installed another version installs this one at its next fetch or
+// login (ensureBlinkpy). 0.26.0 is the first that asks Blink's clip list
+// where Blink now keeps it (/api/v4/accounts/<id>/media): to 0.25.9's
+// request Blink answers an empty list, so no clip was fetched.
+const blinkpyVersion = "0.26.0"
 
 // startBlink starts the Blink loop (unless --blink off) for a term of
 // collecting ([startTerm]: ctx and wg are the term's, cancel the whole
@@ -77,7 +81,8 @@ func startBlink(ctx context.Context, o *options, deviceID string, key []byte, se
 	}
 }
 
-// ensureBlinkpy installs blinkpy in its virtualenv the first time.
+// ensureBlinkpy installs blinkpy in its virtualenv the first time, and
+// again when the version wanted changes (over the one installed).
 func ensureBlinkpy(ctx context.Context, python, venv string, logf func(string, ...any)) error {
 	done := filepath.Join(venv, ".blinkpy-"+blinkpyVersion)
 	if _, err := os.Stat(done); err == nil {

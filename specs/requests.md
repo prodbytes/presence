@@ -7757,3 +7757,18 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        chose to keep Floci for now. The spec records what was found and
        when to try again.
      - Specs: [Local CDN](local-cdn.md).
+526. **Blink: clips are fetched again (blinkpy 0.26.0).** (2026-12-15)
+     - Asked: set Blink up (the app said it wasn't connected); then,
+       subscribed and with a new clip in Blink, still nothing came. Fix
+       all the bugs.
+     - Found: Blink moved its clip list to
+       `/api/v4/accounts/<id>/media`; to blinkpy 0.25.9's request it
+       answers an empty list, with no error, so the streamer fetched
+       nothing whatever Blink held. blinkpy 0.26.0 (2026-12-07) asks the
+       new one. On the Pi 4, with the login saved in October, 0.26.0
+       listed the day's two clips and the helper downloaded both.
+     - Changed: the streamer installs blinkpy **0.26.0**
+       (`blinkpyVersion`), over an older release's 0.25.9 at its next
+       fetch or login; the saved login is kept (the same token format).
+       The helper is unchanged.
+     - Specs: [Blink cameras](blink.md).
