@@ -7728,6 +7728,7 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        now counts as its answer (`DeviceGrabs.asked(everyone:)`), at once,
        instead of "No answer" after 90 s.
      - Specs: [Device grabs](device-grabs.md).
+<<<<<<< HEAD
 524. **Blink: a refused login is tried again.** (2026-12-15)
      - Asked: verify that Blink camera videos are being fetched and
        uploaded.
@@ -7745,3 +7746,17 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        again every 1h0m0s`). A new login from the app still clears it at
        once.
      - Specs: [Blink cameras](blink.md).
+=======
+525. **Replace Floci with AWS's own emulator: evaluated, Floci stays.** (2026-12-15)
+     - Asked: replace Floci with the new AWS emulator, the official one
+       from AWS.
+     - Changed: nothing in the software. AWS Emulator 1.0.1241 was built
+       and probed against what the local stack needs. It can't replace
+       Floci yet: it runs only Python and Node Lambdas (the auth API is
+       Java 25), its CloudFront serves only origins inside the emulator
+       (not the Flutter dev server or the index), and it has no MQTT over
+       WebSocket (the web app's live sync). Asked how to proceed, the user
+       chose to keep Floci for now. The spec records what was found and
+       when to try again.
+     - Specs: [Local CDN](local-cdn.md).
+>>>>>>> origin/main

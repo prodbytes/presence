@@ -214,3 +214,53 @@ asks directly (see Roles below):
 
 - Floci answers a malformed bearer token with 406 when called directly
   (through CloudFront it's 401); AWS answers 401.
+
+## AWS Emulator instead of Floci: evaluated, not adopted (2026-12-15)
+
+[AWS Emulator](https://docs.aws.amazon.com/emulator/) is AWS's own local
+emulator, released on 2026-11-11. Asked to replace Floci with it, it was
+built and probed against what this stack needs: version 1.0.1241, the arm64
+Linux package (signature checked against AWS's published key) in Docker,
+telemetry off. It can't take Floci's place yet, so Floci stays.
+
+What stops it:
+
+- **Lambda runs Python and Node functions only.** Invoking a `java25` or
+  `java21` function answers `InvalidRuntimeException` ("The runtime java25
+  is not supported by this emulator, which runs the Python and node
+  runtimes"). Every function of the [auth API](auth-api.md) is Java 25.
+- **CloudFront serves only origins inside the emulator** (an HTTP API, an
+  S3 bucket). For a custom origin outside it, which the Flutter dev server
+  and the index are, it makes no request (its log: "nothing in this
+  emulator serves the configured origin") and answers an error page.
+- **No MQTT over WebSocket.** The IoT data endpoint accepts MQTT over TCP,
+  but `/mqtt` as a WebSocket answers 501, and that's how the web app's
+  [live sync](live-sync.md) connects.
+
+What the swap would also have to handle:
+
+- There's no prebuilt image (it's built from the Linux package) and there
+  are no init hooks: the three `ready.d` scripts would run from the host.
+- It serves HTTPS only, on 9297, with a certificate and credentials made at
+  each start (`~/.aws/emulator/<port>/`). Requests signed with other keys
+  are refused, so [LocalCloudBackend](local-cloud.md)'s made-up credentials
+  wouldn't do.
+- Each HTTP API, each distribution and the IoT endpoint gets a port of its
+  own (`EMULATOR_LISTENER_PORT_RANGE`), not a host name on one port. A
+  distribution with aliases needs a certificate, as in AWS; it served the
+  mkcert one once imported into ACM.
+- S3 is path-style only, and refused every request with an `Origin` header
+  that the emulator's own key signed (`InvalidAccessKeyId`), which is every
+  request from a browser. Keys from STS or Cognito weren't tried.
+- A DynamoDB table is `CREATING` at first, as in AWS: wait before writing.
+
+What worked: S3 (CORS preflight, presigned URLs), DynamoDB, a KMS `RSA_2048`
+signing key, invoking a Python function, an HTTP API route to it (Lambda
+proxy), CloudFront in front of that API, and importing a certificate into
+ACM. Not tried: the JWT authorizer, and deploying
+[template.yaml](../presence_api_auth/template.yaml) through CloudFormation.
+
+Worth trying again once Lambda runs Java, CloudFront reaches origins outside
+the emulator, and the IoT endpoint takes MQTT over WebSocket. It ships
+several releases a day; its known issues are in the `issues/` folder of
+[aws/aws-emulator](https://github.com/aws/aws-emulator).
