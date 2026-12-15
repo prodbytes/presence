@@ -105,7 +105,9 @@ type saved struct {
 	Since int64 `json:"since,omitempty"`
 	// Handled is the requestedAt of the last request handled.
 	Handled int64 `json:"handled,omitempty"`
-	// Refused: Blink refused the saved login; no fetching until a new one.
+	// Refused: Blink refused the saved login at the last fetch. It's tried
+	// again every Retry (a failed start isn't always a dead login: Blink
+	// or the network may only have been out), and a new login clears it.
 	Refused bool `json:"refused,omitempty"`
 }
 
@@ -133,8 +135,11 @@ type Blink struct {
 	Poll, Every, Backfill time.Duration
 	// PINWait is how long a PIN is waited for.
 	PINWait time.Duration
-	Now     func() time.Time
-	Logf    func(string, ...any)
+	// Retry is how often a login Blink refused is tried again (0: never,
+	// only a new login from the app brings fetching back).
+	Retry time.Duration
+	Now   func() time.Time
+	Logf  func(string, ...any)
 
 	state     saved
 	lastFetch time.Time
@@ -229,9 +234,25 @@ func (b *Blink) step(ctx context.Context) {
 	if req != nil && req.RequestedAt > b.state.Handled {
 		b.handle(ctx, req)
 	}
-	if b.connected() && b.now().Sub(b.lastFetch) >= b.Every {
+	if b.due() {
 		b.fetch(ctx)
 	}
+}
+
+// due is whether it's time to fetch: every Every while connected, and
+// every Retry while the saved login is refused, to see if it still is.
+func (b *Blink) due() bool {
+	if _, err := os.Stat(b.TokenPath()); err != nil {
+		return false
+	}
+	every := b.Every
+	if b.state.Refused {
+		if b.Retry <= 0 {
+			return false
+		}
+		every = b.Retry
+	}
+	return b.now().Sub(b.lastFetch) >= every
 }
 
 // request is the app's request, opened; nil when there's none.
@@ -503,12 +524,25 @@ func (b *Blink) fetch(ctx context.Context) {
 	b.leftovers(ctx, out, handed)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 2 {
-		// The token's no good: wait for a new login from the app.
+		// The saved login was refused: a new login from the app brings
+		// fetching back, and so does a later try that Blink takes (it,
+		// or the network, may only have been out).
+		if !b.state.Refused {
+			if b.Retry > 0 {
+				b.Logf("blink: Blink refused the saved login; trying it again every %s", b.Retry)
+			} else {
+				b.Logf("blink: Blink refused the saved login; waiting for a new one")
+			}
+		}
 		b.state.Refused = true
 		b.setStatus(ctx, Status{State: StateError, Error: "Blink refused the saved login: log in again"})
 	} else if err != nil {
 		b.Logf("blink: fetching: %v %s", err, strings.TrimSpace(lastLine(stderr.String())))
 	} else {
+		if b.state.Refused {
+			b.Logf("blink: Blink takes the saved login again; fetching")
+		}
+		b.state.Refused = false
 		b.setStatus(ctx, Status{State: StateConnected, LastFetch: b.now().UnixMilli()})
 	}
 	if err := b.save(); err != nil {

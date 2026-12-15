@@ -246,6 +246,70 @@ func TestARefusedTokenStopsFetchingAndDisconnectForgetsIt(t *testing.T) {
 	}
 }
 
+// A login Blink refused once is tried again every Retry, not at every
+// fetch, and fetching is back when Blink takes it: a failed start isn't
+// always a dead login (a streamer stopped fetching for good that way).
+func TestARefusedTokenIsTriedAgain(t *testing.T) {
+	b, store, clips, _ := newBlink(t)
+	b.Every, b.Retry = time.Millisecond, time.Hour
+	var logs []string
+	b.Logf = func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }
+	clock := time.Date(2026, 10, 14, 13, 0, 0, 0, time.UTC)
+	b.Now = func() time.Time { return clock }
+	os.WriteFile(b.TokenPath(), []byte("{}"), 0o600)
+	refuse := filepath.Join(b.Dir, "refuse")
+	os.WriteFile(refuse, nil, 0o600)
+	b.step(context.Background())
+	if s := store.status(t); s.State != StateError || !b.state.Refused {
+		t.Fatalf("status %+v", s)
+	}
+	// Blink would take it now, but it isn't time to try yet.
+	os.Remove(refuse)
+	clock = clock.Add(59 * time.Minute)
+	b.step(context.Background())
+	if len(*clips) != 0 || !b.state.Refused {
+		t.Fatal("tried again before its time")
+	}
+	clock = clock.Add(time.Minute)
+	b.step(context.Background())
+	if s := store.status(t); s.State != StateConnected || b.state.Refused || len(*clips) != 2 {
+		t.Fatalf("status %+v, refused %v, clips %v", s, b.state.Refused, *clips)
+	}
+	// Kept across a restart: the saved state says it's fine again.
+	again := &Blink{Dir: b.Dir}
+	again.load()
+	if again.state.Refused {
+		t.Fatal("still refused after a restart")
+	}
+	said := strings.Join(logs, "\n")
+	if !strings.Contains(said, "refused the saved login; trying it again every 1h") ||
+		!strings.Contains(said, "takes the saved login again") {
+		t.Fatalf("logs:\n%s", said)
+	}
+}
+
+// Still refused at the next try: it stays so, said once, tried again later.
+func TestATokenStillRefusedStaysRefused(t *testing.T) {
+	b, store, _, _ := newBlink(t)
+	b.Every, b.Retry = time.Millisecond, time.Hour
+	var logs []string
+	b.Logf = func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }
+	clock := time.Date(2026, 10, 14, 13, 0, 0, 0, time.UTC)
+	b.Now = func() time.Time { return clock }
+	os.WriteFile(b.TokenPath(), []byte("{}"), 0o600)
+	os.WriteFile(filepath.Join(b.Dir, "refuse"), nil, 0o600)
+	for i := 0; i < 3; i++ {
+		b.step(context.Background())
+		clock = clock.Add(time.Hour)
+	}
+	if s := store.status(t); s.State != StateError || !b.state.Refused {
+		t.Fatalf("status %+v", s)
+	}
+	if n := strings.Count(strings.Join(logs, "\n"), "refused the saved login"); n != 1 {
+		t.Fatalf("said %d times", n)
+	}
+}
+
 // A clip downloaded before a stop, never handed over (the helper skips it
 // as downloaded already), goes to its camera's pipeline at the next fetch,
 // once; a download cut off is deleted; nothing stays in blink-incoming.
