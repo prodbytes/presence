@@ -84,6 +84,21 @@ public final class Profiles {
     record Member(String subject, String profileId, String email) {
     }
 
+    /**
+     * A profile whose owner is joining another one, {@code target}, with its
+     * cloud data: {@code data} is {@link #MERGE} (moved into the target's
+     * folder) or {@link #PRUNE} (deleted). Kept on the profile until it's
+     * done, so a join a request couldn't finish carries on in the next.
+     */
+    record Joining(String target, String data) {
+    }
+
+    /** {@link Joining#data}: the account's cloud data moves into the profile it joins. */
+    static final String MERGE = "merge";
+
+    /** {@link Joining#data}: the account's cloud data is deleted before it joins. */
+    static final String PRUNE = "prune";
+
     /** The profiles table and the subject links table. */
     interface Store {
         /** Creates the profile {@code id}, owned by {@code ownerSubject}, unless one has that ID: then false. */
@@ -147,6 +162,19 @@ public final class Profiles {
 
         /** Forgets the profile's leading streamer if it's {@code deviceId}. */
         void dropLeader(String profileId, String deviceId);
+
+        /** The join the profile's owner started ({@link #startJoining}), or null. */
+        Joining joining(String profileId);
+
+        /**
+         * Marks the profile as joining {@code target} with its data as
+         * {@code data} ({@link #MERGE} or {@link #PRUNE}), unless it's
+         * joining one already or doesn't exist: then false.
+         */
+        boolean startJoining(String profileId, String target, String data);
+
+        /** Forgets the profile's join (none: nothing happens). */
+        void stopJoining(String profileId);
     }
 
     /** How many taken IDs a first sign-in tries before giving up. */
@@ -295,7 +323,9 @@ public final class Profiles {
      * {@code createdAt}, {@code lastSignInAt}, {@code ownerSubject},
      * {@code ownerEmail}, {@code ownerHd}, {@code identityId}, {@code devices},
      * a list of device IDs in the order they were added, {@code streamLeader}
-     * and {@code streamLeaderSeenAt}, its leading streamer) and links in
+     * and {@code streamLeaderSeenAt}, its leading streamer, and {@code
+     * joinTarget} and {@code joinData} while its owner joins another
+     * profile, {@link Joining}) and links in
      * {@code subjectsTable} ({@code subject}, {@code profileId}, {@code email},
      * {@code linkedAt}; indexed by {@code profileId}). Times are epoch
      * milliseconds.
@@ -571,6 +601,51 @@ public final class Profiles {
                             .build());
                 } catch (ConditionalCheckFailedException e) {
                     // Another leads, or none: nothing to forget.
+                }
+            }
+
+            @Override
+            public Joining joining(String profileId) {
+                var item = dynamo.getItem(GetItemRequest.builder()
+                        .tableName(profilesTable)
+                        .key(Map.of("id", AttributeValue.fromS(profileId)))
+                        .projectionExpression("joinTarget, joinData")
+                        .consistentRead(true)
+                        .build()).item();
+                var target = item == null ? "" : text(item, "joinTarget");
+                return target.isEmpty() ? null : new Joining(target, text(item, "joinData"));
+            }
+
+            @Override
+            public boolean startJoining(String profileId, String target, String data) {
+                try {
+                    dynamo.updateItem(UpdateItemRequest.builder()
+                            .tableName(profilesTable)
+                            .key(Map.of("id", AttributeValue.fromS(profileId)))
+                            .updateExpression("SET joinTarget = :t, joinData = :d")
+                            .conditionExpression("attribute_exists(id) AND attribute_not_exists(joinTarget)")
+                            .expressionAttributeValues(Map.of(
+                                    ":t", AttributeValue.fromS(target),
+                                    ":d", AttributeValue.fromS(data)))
+                            .build());
+                    return true;
+                } catch (ConditionalCheckFailedException e) {
+                    return false;
+                }
+            }
+
+            @Override
+            public void stopJoining(String profileId) {
+                try {
+                    dynamo.updateItem(UpdateItemRequest.builder()
+                            .tableName(profilesTable)
+                            .key(Map.of("id", AttributeValue.fromS(profileId)))
+                            .updateExpression("REMOVE joinTarget, joinData")
+                            // Never makes a bare item of a deleted profile.
+                            .conditionExpression("attribute_exists(id)")
+                            .build());
+                } catch (ConditionalCheckFailedException e) {
+                    // No such profile: nothing to forget.
                 }
             }
         };

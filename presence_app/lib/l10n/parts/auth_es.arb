@@ -68,7 +68,7 @@
   "authLinkOtherAccount": "¿Tienes acceso con otra cuenta de Google? Vincúlala",
   "authCheckAgain": "Comprobar de nuevo",
   "authLinkCodeWrong": "Ese código es incorrecto, ya se usó o caducó.",
-  "authLinkConflict": "Esta cuenta no se puede vincular: tiene sus propios datos en la nube u otras cuentas vinculadas.",
+  "authLinkConflict": "Esta cuenta no se puede vincular: tiene otras cuentas vinculadas o se está uniendo a otro perfil.",
   "authLinkTooMany": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
   "authLinkNoBackup": "La copia en la nube no está configurada, así que no se pueden vincular cuentas.",
   "authRequestFailed": "La solicitud falló (HTTP {status}).",
@@ -161,5 +161,17 @@
   "authDeleteAccountFailed": "No se pudo eliminar la cuenta ({error}). Inténtalo de nuevo.",
   "authDeleteAccountUnfinished": "Los datos en la nube aún se están eliminando. Inténtalo de nuevo en un minuto para terminar.",
   "authDeleteAccountChanged": "El perfil de tu cuenta cambió. Cierra esto e inténtalo de nuevo.",
-  "authDeleteAccountSignInAgain": "Vuelve a iniciar sesión y luego elimina la cuenta."
+  "authDeleteAccountSignInAgain": "Vuelve a iniciar sesión y luego elimina la cuenta.",
+  "authOwnDataTitle": "Esta cuenta tiene sus propias capturas",
+  "authOwnDataEvents": "{count, plural, =0{Su carpeta en la nube tiene grabaciones pero ningún evento.} =1{Hay 1 evento en la nube de esta cuenta.} other{Hay {count} eventos en la nube de esta cuenta.}}",
+  "authOwnDataManyEvents": "Hay más de {count} eventos en la nube de esta cuenta.",
+  "authOwnDataMerge": "Combinar",
+  "authOwnDataMergeHelp": "Moverlas al perfil al que te unes: conservará las capturas de ambas cuentas.",
+  "authOwnDataPrune": "Eliminar",
+  "authOwnDataPruneHelp": "Borrarlas para siempre, aquí y en la nube, y vincular sin nada.",
+  "authOwnDataCancel": "Cancelar",
+  "authJoiningMerge": "Moviendo las capturas de esta cuenta al perfil…",
+  "authJoiningPrune": "Borrando las capturas de esta cuenta…",
+  "authJoinPending": "La vinculación no ha terminado: las capturas de esta cuenta aún se están moviendo o borrando.",
+  "authJoinFinish": "Terminar de vincular"
 }

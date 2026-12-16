@@ -72,9 +72,13 @@ import static presence.auth.Http.response;
  *       owner's membership ({@code presence_user}; never the owner's
  *       {@code presence_admin} or {@code presence_root}, see
  *       {@link Roles#shared}), and answers the listing. Refused (409) if the
- *       subject owns a profile with cloud data, or one other subjects are
- *       linked to; a refusal leaves the code usable, which is used up
- *       only by a link that's made;</li>
+ *       subject owns a profile other subjects are linked to ({@code
+ *       "reason": "linked"}), or one with cloud data ({@code "ownData"},
+ *       with how many {@code "events"} it holds) unless {@code ?data=}
+ *       says what becomes of it: {@code merge} moves it into the
+ *       profile's folder, {@code prune} deletes it ({@link #join}, 202
+ *       until it's done); a refusal leaves the code usable, which is used
+ *       up only by a link that's made;</li>
  *   <li>{@code POST /api/auth/profile/unlink}: removes the subject with the
  *       email in the body from the caller's profile (not the owner). Its
  *       next sign-in makes it a profile of its own again. Answers the
@@ -230,6 +234,42 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
 
         /** Deletes the link codes into the profile that haven't been used; how many went. */
         default int deleteLinkCodes(String profileId) {
+            return 0;
+        }
+
+        /**
+         * How many event records ({@code events/…/<id>.json}) the identity's
+         * folder holds, counting up to {@code max}.
+         */
+        default int countEvents(String identityId, int max) {
+            return 0;
+        }
+
+        /**
+         * Moves every object of {@code from}'s folder into {@code to}'s, at
+         * the same path under it (copied, then deleted), until {@code from}'s
+         * is empty or {@code deadline} passes: how many moved, and whether
+         * it's empty. What {@code to} has already of a profile's own
+         * (devices' settings, the encryption marker) is kept, and {@code
+         * from}'s copy deleted. Safe to call again: it carries on with what's
+         * left.
+         */
+        default FolderDeletion moveFolder(String from, String to, Instant deadline) {
+            return new FolderDeletion(0, true);
+        }
+
+        /** Moves the Feedback and Help messages of {@code from}'s conversation into {@code to}'s; how many. */
+        default int moveFeedback(String from, String to) {
+            return 0;
+        }
+
+        /**
+         * Moves the cloud recognition labels of profile {@code from} to
+         * {@code to}, as labeled at {@code labeledAt} (epoch ms: new to it,
+         * so its next training check counts them), and deletes {@code
+         * from}'s model; how many labels moved.
+         */
+        default int moveRecognition(String from, String to, long labeledAt) {
             return 0;
         }
     }
@@ -438,7 +478,8 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
                 case PROFILE_STREAM_LEASE ->
                         profileStreamLease(caller, Http.bodyText(event, MAX_DEVICE_ID), Http.memory(event));
                 case "POST /api/auth/profile/link-code" -> linkCode(caller);
-                case "POST /api/auth/profile/link" -> link(caller, Http.bodyText(event, 32));
+                case "POST /api/auth/profile/link" ->
+                        link(caller, Http.bodyText(event, 32), Http.query(event, "data"), deadline(context));
                 case "POST /api/auth/profile/unlink" -> unlink(caller, Http.bodyText(event, 254));
                 case DELETE_ACCOUNT -> deleteAccount(caller, Http.bodyText(event, 128), deadline(context));
                 default -> response(404, "{\"error\":\"no such route\"}");
@@ -816,6 +857,10 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
         if (!isUser(caller, profile)) {
             return response(403, "{\"error\":\"presence_user is required\"}");
         }
+        // A profile that's joining another goes when it's done: nobody joins it.
+        if (profiles.store().joining(profile.id()) != null) {
+            return response(409, "{\"error\":\"this account is joining another profile\",\"reason\":\"joining\"}");
+        }
         // The folder is settled, and the profile linked to it, before anyone
         // joins it.
         profile = withIdentity(caller, profile);
@@ -827,9 +872,24 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
                 + ",\"expiresAt\":" + Json.string(expiresAt.toString()) + "}");
     }
 
-    private APIGatewayV2HTTPResponse link(Caller caller, String body) {
+    /** Event records counted for a link's refusal, at most ({@link Backend#countEvents}). */
+    static final int MAX_COUNTED_EVENTS = 10_000;
+
+    private APIGatewayV2HTTPResponse link(Caller caller, String body, String data, Instant deadline) {
         if (!configured) {
             return notConfigured();
+        }
+        if (data != null && !data.equals(Profiles.MERGE) && !data.equals(Profiles.PRUNE)) {
+            return response(400, "{\"error\":\"data must be merge or prune\"}");
+        }
+        // A join a request didn't finish carries on, whatever the body (read
+        // only: nothing is made for a caller before its code is checked).
+        var existing = profiles.existing(caller);
+        var joining = existing != null && caller.subject().equals(existing.ownerSubject())
+                ? profiles.store().joining(existing.id())
+                : null;
+        if (joining != null) {
+            return join(caller, existing, joining, deadline);
         }
         var code = normalizeCode(body);
         if (code == null) {
@@ -851,14 +911,32 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
         if (caller.subject().equals(current.ownerSubject())) {
             if (profiles.store().members(current.id()).stream()
                     .anyMatch(m -> !m.subject().equals(caller.subject()))) {
-                return response(409, "{\"error\":\"other accounts are linked to this account; unlink them first\"}");
+                return response(409, "{\"error\":\"other accounts are linked to this account; unlink them first\","
+                        + "\"reason\":\"linked\"}");
             }
-            // A profile of its own keeps its data where it is: link it only
-            // when there's none, so nothing is stranded.
+            // A profile of its own with cloud data: the caller says what
+            // becomes of it, merged into the target's folder or pruned.
             // Without an identity yet, it has no folder, so no data.
             var own = current.hasIdentity() ? current.identityId() : null;
             if (own != null && !own.equals(target.identityId()) && !backend.folderEmpty(own)) {
-                return response(409, "{\"error\":\"this account already has cloud data of its own\"}");
+                if (data == null) {
+                    var events = backend.countEvents(own, MAX_COUNTED_EVENTS);
+                    return response(409, "{\"error\":\"this account already has cloud data of its own\","
+                            + "\"reason\":\"ownData\",\"events\":" + events
+                            + ",\"more\":" + (events >= MAX_COUNTED_EVENTS) + "}");
+                }
+                if (backend.takeCode(hash, now).isEmpty()) {
+                    return response(404, "{\"error\":\"the code is wrong, used or expired\"}");
+                }
+                // Nobody else joins a profile that's going.
+                backend.deleteLinkCodes(current.id());
+                profiles.store().startJoining(current.id(), target.id(), data);
+                var started = profiles.store().joining(current.id());
+                if (started == null) {
+                    // The profile went meanwhile (its deletion): nothing to join with.
+                    return response(409, "{\"error\":\"this account's profile changed; try again\"}");
+                }
+                return join(caller, current, started, deadline);
             }
         }
         // One use: whoever deletes it first links (a conditional delete).
@@ -866,6 +944,56 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
             return response(404, "{\"error\":\"the code is wrong, used or expired\"}");
         }
         profiles.store().relink(caller.subject(), target.id(), caller.verifiedEmail(), now);
+        return listing(caller);
+    }
+
+    /**
+     * Carries on the caller's join of another profile with its own profile's
+     * cloud data ({@link Profiles.Joining}): its folder moved into the
+     * target's ({@link Profiles#MERGE}) or deleted ({@link Profiles#PRUNE}),
+     * up to {@code deadline}. Until the folder is empty the answer is 202
+     * with {@code "complete": false}, and the caller, still in its own
+     * profile, asks again. Then its Feedback conversation and recognition
+     * labels are moved (merge) or deleted (prune), its identity, stream keys
+     * and the profile go, and the caller is linked to the target: the
+     * listing. A target that's gone meanwhile ends the join (404), and the
+     * caller keeps its profile with what's left in it.
+     */
+    private APIGatewayV2HTTPResponse join(Caller caller, Profiles.Profile source, Profiles.Joining joining,
+                                          Instant deadline) {
+        var target = profiles.store().profile(joining.target());
+        if (target == null || !target.hasIdentity()) {
+            profiles.store().stopJoining(source.id());
+            return response(404, "{\"error\":\"the profile to join is gone\"}");
+        }
+        var merge = Profiles.MERGE.equals(joining.data());
+        var now = profiles.clock().instant();
+        if (source.hasIdentity() && !source.identityId().equals(target.identityId())) {
+            var folder = merge
+                    ? backend.moveFolder(source.identityId(), target.identityId(), deadline)
+                    : backend.deleteFolder(source.identityId(), deadline);
+            if (!folder.complete()) {
+                return response(202, "{\"joining\":" + Json.string(target.id())
+                        + ",\"data\":" + Json.string(joining.data())
+                        + ",\"objects\":" + folder.objects() + ",\"complete\":false}");
+            }
+            if (merge) {
+                backend.moveFeedback(source.identityId(), target.identityId());
+            } else {
+                backend.deleteFeedback(source.identityId(), null);
+            }
+            backend.deleteIdentity(source.identityId());
+        }
+        if (merge) {
+            backend.moveRecognition(source.id(), target.id(), now.toEpochMilli());
+        } else {
+            backend.deleteRecognition(source.id());
+        }
+        backend.deleteStreamKeys(source.id());
+        backend.deleteLinkCodes(source.id());
+        profiles.store().relink(caller.subject(), target.id(), caller.verifiedEmail(), now);
+        // Last: until it goes, a retry finds the join and finishes it.
+        profiles.store().delete(source.id());
         return listing(caller);
     }
 
@@ -1028,7 +1156,12 @@ public class ProfileHandler implements RequestHandler<APIGatewayV2HTTPEvent, API
      */
     private APIGatewayV2HTTPResponse listing(Caller caller) {
         var profile = profile(caller);
+        var joining = configured && caller.subject().equals(profile.ownerSubject())
+                ? profiles.store().joining(profile.id())
+                : null;
         return response(200, "{\"profile\":" + Json.string(profile.id())
+                + (joining == null ? "" : ",\"joining\":{\"profile\":" + Json.string(joining.target())
+                        + ",\"data\":" + Json.string(joining.data()) + "}")
                 + ",\"shared\":" + roles.shared(caller, profile).stream().map(Json::string)
                 .collect(Collectors.joining(",", "[", "]"))
                 + ",\"accounts\":["

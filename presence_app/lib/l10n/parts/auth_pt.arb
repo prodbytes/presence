@@ -68,7 +68,7 @@
   "authLinkOtherAccount": "Tem acesso com outra conta do Google? Vincule-a",
   "authCheckAgain": "Verificar de novo",
   "authLinkCodeWrong": "Esse código está errado, já foi usado ou expirou.",
-  "authLinkConflict": "Esta conta não pode ser vinculada: ela tem dados próprios na nuvem ou outras contas vinculadas a ela.",
+  "authLinkConflict": "Esta conta não pode ser vinculada: outras contas estão vinculadas a ela, ou ela está entrando em outro perfil.",
   "authLinkTooMany": "Tentativas demais. Espere um minuto e tente de novo.",
   "authLinkNoBackup": "O backup na nuvem não está configurado, então não dá para vincular contas.",
   "authRequestFailed": "A solicitação falhou (HTTP {status}).",
@@ -161,5 +161,17 @@
   "authDeleteAccountFailed": "Não foi possível excluir a conta ({error}). Tente de novo.",
   "authDeleteAccountUnfinished": "Os dados na nuvem ainda estão sendo excluídos. Tente de novo em um minuto para terminar.",
   "authDeleteAccountChanged": "O perfil da sua conta mudou. Feche isto e tente de novo.",
-  "authDeleteAccountSignInAgain": "Entre de novo e depois exclua a conta."
+  "authDeleteAccountSignInAgain": "Entre de novo e depois exclua a conta.",
+  "authOwnDataTitle": "Esta conta tem capturas próprias",
+  "authOwnDataEvents": "{count, plural, =0{A pasta dela na nuvem tem gravações, mas nenhum evento.} =1{Há 1 evento na nuvem desta conta.} other{Há {count} eventos na nuvem desta conta.}}",
+  "authOwnDataManyEvents": "Há mais de {count} eventos na nuvem desta conta.",
+  "authOwnDataMerge": "Mesclar",
+  "authOwnDataMergeHelp": "Movê-las para o perfil em que você está entrando: ele fica com as capturas das duas contas.",
+  "authOwnDataPrune": "Apagar",
+  "authOwnDataPruneHelp": "Apagá-las de vez, aqui e na nuvem, e vincular sem nada.",
+  "authOwnDataCancel": "Cancelar",
+  "authJoiningMerge": "Movendo as capturas desta conta para o perfil…",
+  "authJoiningPrune": "Apagando as capturas desta conta…",
+  "authJoinPending": "A vinculação não terminou: as capturas desta conta ainda estão sendo movidas ou apagadas.",
+  "authJoinFinish": "Terminar de vincular"
 }

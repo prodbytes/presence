@@ -27,6 +27,78 @@ class ProfileAccount {
   final bool current;
 }
 
+/// What becomes of the signed-in account's own cloud data (its profile's
+/// folder: events, clips, recordings) when it joins another profile with a
+/// link code.
+enum LinkData {
+  /// Moved into the profile it joins, which then has both accounts'.
+  merge,
+
+  /// Deleted, in the cloud and on this device, before it joins.
+  prune,
+}
+
+/// Runs once the signed-in account joined profile [to] from [from] (its
+/// profile before; null: unknown) with its own cloud data as [data]: this
+/// device's events of [from] become [to]'s (merge) or are deleted (prune)
+/// (`_joinedProfile` in main.dart).
+typedef JoinedProfile = Future<void> Function(
+  String? from,
+  String to,
+  LinkData data,
+);
+
+/// A link refused because the account has cloud data of its own (409,
+/// `"reason": "ownData"`): [ProfileClient.join] links it, saying what
+/// becomes of that data.
+class LinkHasOwnData extends RolesException {
+  LinkHasOwnData({required this.events, this.more = false}) : super(409);
+
+  /// How many events its cloud folder holds ([more]: at least that many).
+  final int events;
+  final bool more;
+}
+
+/// A join of another profile the auth API started and hasn't finished:
+/// the account's own folder is still being moved or deleted.
+class PendingJoin {
+  const PendingJoin({required this.profile, required this.data});
+
+  /// The profile it joins.
+  final String profile;
+  final LinkData data;
+}
+
+/// `GET /api/auth/profile`: the signed-in account's profile and accounts.
+class ProfileListing {
+  const ProfileListing({this.profile, this.accounts = const [], this.joining});
+
+  final String? profile;
+
+  /// The owner first.
+  final List<ProfileAccount> accounts;
+
+  /// A join this account started and hasn't finished; null: none.
+  final PendingJoin? joining;
+}
+
+/// What [ProfileClient.join] did.
+class ProfileJoin {
+  const ProfileJoin({
+    this.profile,
+    this.accounts = const [],
+    this.complete = true,
+  });
+
+  /// The profile the account is in now: the one it joined, once [complete].
+  final String? profile;
+  final List<ProfileAccount> accounts;
+
+  /// False while the account's folder is still being moved or deleted: it's
+  /// still in its own profile; ask again ([ProfileListing.joining]).
+  final bool complete;
+}
+
 /// A one-time code that links another account to this profile.
 class LinkCode {
   const LinkCode({required this.code, required this.expiresAt});
@@ -90,16 +162,33 @@ class AccountDeletion {
 /// The auth API's profile routes: a profile is one person's cloud folder,
 /// whichever of their Google accounts signs in. Failures throw
 /// [RolesException] with the HTTP status (404: a wrong, used or expired
-/// code; 409: the account can't be linked or unlinked; 429: throttled).
+/// code; 409: the account can't be linked or unlinked, [LinkHasOwnData]
+/// when it has cloud data of its own; 429: throttled).
 abstract class ProfileClient {
   /// The profile's accounts, the owner first.
   Future<List<ProfileAccount>> accounts(String idToken);
+
+  /// The profile, its accounts and a join of another not finished yet.
+  Future<ProfileListing> listing(String idToken);
 
   /// A new code another account can use, for 10 minutes.
   Future<LinkCode> linkCode(String idToken);
 
   /// Moves the signed-in account into the profile of [code]; its accounts.
+  /// Throws [LinkHasOwnData] when the account has cloud data of its own:
+  /// then [join].
   Future<List<ProfileAccount>> link(String idToken, String code);
+
+  /// Moves the signed-in account into the profile of [code] with its own
+  /// cloud data as [data]: merged into that profile's, or pruned. Asks
+  /// again while the API says it isn't done (a big folder), up to [rounds]
+  /// times. A join already started carries on, whatever [code] is.
+  Future<ProfileJoin> join(
+    String idToken,
+    String code,
+    LinkData data, {
+    int rounds = 30,
+  });
 
   /// Removes [email] from the profile; the accounts left.
   Future<List<ProfileAccount>> unlink(String idToken, String email);
@@ -145,10 +234,28 @@ class HttpProfileClient implements ProfileClient {
     final response = await http.Response.fromStream(
       await _client.send(request),
     );
+    if (response.statusCode == 409) {
+      final refusal = _json(response.body);
+      if (refusal['reason'] == 'ownData') {
+        throw LinkHasOwnData(
+          events: (refusal['events'] as num?)?.toInt() ?? 0,
+          more: refusal['more'] == true,
+        );
+      }
+    }
     if (response.statusCode ~/ 100 != 2) {
       throw RolesException(response.statusCode);
     }
     return (jsonDecode(response.body) as Map).cast<String, Object?>();
+  }
+
+  static Map<String, Object?> _json(String body) {
+    try {
+      final json = jsonDecode(body);
+      return json is Map ? json.cast<String, Object?>() : const {};
+    } on FormatException {
+      return const {};
+    }
   }
 
   static List<ProfileAccount> _accounts(Map<String, Object?> body) {
@@ -163,7 +270,53 @@ class HttpProfileClient implements ProfileClient {
 
   @override
   Future<List<ProfileAccount>> accounts(String idToken) async =>
-      _accounts(await _send('GET', '/api/auth/profile', idToken));
+      (await listing(idToken)).accounts;
+
+  @override
+  Future<ProfileListing> listing(String idToken) async {
+    final body = await _send('GET', '/api/auth/profile', idToken);
+    final joining = body['joining'];
+    return ProfileListing(
+      profile: body['profile'] is String ? body['profile']! as String : null,
+      accounts: _accounts(body),
+      joining: joining is Map
+          ? _pending(joining.cast<String, Object?>())
+          : null,
+    );
+  }
+
+  static PendingJoin? _pending(Map<String, Object?> json) {
+    final data = LinkData.values.where((d) => d.name == json['data']);
+    return json['profile'] is String && data.isNotEmpty
+        ? PendingJoin(profile: json['profile']! as String, data: data.first)
+        : null;
+  }
+
+  @override
+  Future<ProfileJoin> join(
+    String idToken,
+    String code,
+    LinkData data, {
+    int rounds = 30,
+  }) async {
+    for (var round = 0; ; round++) {
+      final body = await _send(
+        'POST',
+        '/api/auth/profile/link?data=${data.name}',
+        idToken,
+        code,
+      );
+      if (body['complete'] != false) {
+        return ProfileJoin(
+          profile: body['profile'] is String
+              ? body['profile']! as String
+              : null,
+          accounts: _accounts(body),
+        );
+      }
+      if (round + 1 >= rounds) return const ProfileJoin(complete: false);
+    }
+  }
 
   @override
   Future<LinkCode> linkCode(String idToken) async {

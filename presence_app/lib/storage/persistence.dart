@@ -475,6 +475,43 @@ class Persistence implements DeviceSettings {
     return claim;
   }
 
+  /// Gives [to] every event of [from] on this device, whichever device or
+  /// account recorded it, once the signed-in account joined [to] merging
+  /// [from]'s cloud data into it: [from]'s folder moved into [to]'s, so its
+  /// events are [to]'s now, and show and sync as its. How many changed.
+  Future<int> moveProfile(String from, String to) {
+    final pending = List.of(_pending);
+    final restoring = _restoring;
+    final move = () async {
+      await restoring?.then((_) {}, onError: (Object _) {});
+      await Future.wait(pending);
+      if (_disposed || from == to) return 0;
+      final store = await _store;
+      // The events in memory first, as [claimForProfile].
+      final moved = <String>{};
+      for (final event in _log?.events ?? const <AppEvent>[]) {
+        if (event.profileId != from) continue;
+        event.profileId = to;
+        moved.add(event.id);
+        await store.putEvent(event.toRecord());
+      }
+      for (final record in await store.allEvents()) {
+        final id = record['id'];
+        if (id is! String ||
+            moved.contains(id) ||
+            AppEvent.profileOf(record) != from) {
+          continue;
+        }
+        await store.putEvent({...record, 'profileId': to});
+        moved.add(id);
+      }
+      _changed(moved);
+      return moved.length;
+    }();
+    _track(move);
+    return move;
+  }
+
   /// A synced-store key of an uploaded event's JSON
   /// (`<identity>/events/…/<id>.json`, not its `etag:` or `fetch:`
   /// entry): the event's ID.

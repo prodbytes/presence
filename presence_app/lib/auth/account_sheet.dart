@@ -41,10 +41,15 @@ class AccountButton extends StatelessWidget {
     this.showDevice,
     this.deleteDevice,
     this.deleteAccount,
+    this.onJoined,
   });
 
   final AuthService auth;
   final CloudSync? sync;
+
+  /// This device's side of joining a profile with the account's own data
+  /// ([LinkedAccountsSheet.onJoined]).
+  final JoinedProfile? onJoined;
 
   /// Deletes another of the profile's devices from the sheet's list.
   final DeleteDevice? deleteDevice;
@@ -95,6 +100,7 @@ class AccountButton extends StatelessWidget {
                 showDevice: showDevice,
                 deleteDevice: deleteDevice,
                 deleteAccount: deleteAccount,
+                onJoined: onJoined,
               ),
             ),
           ),
@@ -280,6 +286,7 @@ class AccountSheet extends StatelessWidget {
     this.showDevice,
     this.deleteDevice,
     this.deleteAccount,
+    this.onJoined,
     this.grabs,
     this.grabDevice,
     this.grabDevices,
@@ -307,6 +314,10 @@ class AccountSheet extends StatelessWidget {
   /// Deletes the signed-in account (its last button, after asking; see
   /// [DeleteAccountButton]). None: no button.
   final DeleteAccount? deleteAccount;
+
+  /// This device's side of joining a profile with the account's own data
+  /// ([LinkedAccountsSheet.onJoined]).
+  final JoinedProfile? onJoined;
 
   /// Shows or hides a device's events here (each one's eye button in the
   /// list; [EventLog.hiddenDevices]). None: no eye buttons.
@@ -537,6 +548,7 @@ class AccountSheet extends StatelessWidget {
                         roles: roles,
                         profiles: profiles,
                         sync: sync,
+                        onJoined: onJoined,
                       ),
                     ],
                     const SizedBox(height: 16),
@@ -1112,12 +1124,17 @@ class LinkedAccountsButton extends StatelessWidget {
     required this.profiles,
     this.sync,
     this.label,
+    this.onJoined,
   });
 
   final AuthService auth;
   final RolesService roles;
   final ProfileClient profiles;
   final CloudSync? sync;
+
+  /// This device's side of joining a profile with the account's own data
+  /// ([LinkedAccountsSheet.onJoined]).
+  final JoinedProfile? onJoined;
 
   /// The button's text; "Linked accounts" by default.
   final String? label;
@@ -1137,6 +1154,7 @@ class LinkedAccountsButton extends StatelessWidget {
         roles: roles,
         profiles: profiles,
         sync: sync,
+        onJoined: onJoined,
       ),
     ),
   );
@@ -1299,12 +1317,17 @@ class SignUpButton extends StatelessWidget {
     this.profiles,
     this.openLink,
     this.joinFree,
+    this.onJoined,
   });
 
   final AuthService auth;
   final RolesService roles;
   final RbacrClient rbacr;
   final ProfileClient? profiles;
+
+  /// This device's side of joining a profile with the account's own data
+  /// ([LinkedAccountsSheet.onJoined]).
+  final JoinedProfile? onJoined;
 
   /// Join free ([SignUpSheet.joinFree]); null where the sheet links to
   /// nu01.com instead.
@@ -1330,6 +1353,7 @@ class SignUpButton extends StatelessWidget {
         profiles: profiles,
         openLink: openLink,
         joinFree: joinFree,
+        onJoined: onJoined,
       ),
     ),
   );
@@ -1350,6 +1374,7 @@ class SignUpSheet extends StatefulWidget {
     this.profiles,
     LinkOpener? openLink,
     this.joinFree,
+    this.onJoined,
   }) : openLink = openLink ?? launchLink;
 
   final AuthService auth;
@@ -1367,6 +1392,10 @@ class SignUpSheet extends StatefulWidget {
   /// Android only: the sheet then offers Join free in nu01.com's place, and
   /// never mentions Premium's prices or subscribing on the web.
   final Future<void> Function()? joinFree;
+
+  /// This device's side of joining a profile with the account's own data
+  /// ([LinkedAccountsSheet.onJoined]).
+  final JoinedProfile? onJoined;
 
   @override
   State<SignUpSheet> createState() => _SignUpSheetState();
@@ -1581,6 +1610,7 @@ class _SignUpSheetState extends State<SignUpSheet> {
                   roles: widget.roles,
                   profiles: profiles,
                   label: l10n.authLinkOtherAccount,
+                  onJoined: widget.onJoined,
                 ),
               widget.roles.state == AccessState.checking
                   ? const CircularProgressIndicator()

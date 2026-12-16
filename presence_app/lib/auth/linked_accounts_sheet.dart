@@ -8,8 +8,9 @@ import 'roles_service.dart';
 
 /// The signed-in user's profile: the Google accounts that reach the same
 /// clips and events. A member makes a one-time code here; the other account,
-/// signed in, enters it to join. Accounts other than the owner can be
-/// unlinked.
+/// signed in, enters it to join. An account with cloud data of its own is
+/// asked first whether to merge it into the profile or prune it. Accounts
+/// other than the owner can be unlinked.
 class LinkedAccountsSheet extends StatefulWidget {
   const LinkedAccountsSheet({
     super.key,
@@ -17,6 +18,7 @@ class LinkedAccountsSheet extends StatefulWidget {
     required this.roles,
     required this.profiles,
     this.sync,
+    this.onJoined,
   });
 
   final AuthService auth;
@@ -25,6 +27,9 @@ class LinkedAccountsSheet extends StatefulWidget {
 
   /// Starts over after a link or unlink: the account's folder changes.
   final CloudSync? sync;
+
+  /// This device's side of a join with the account's own data.
+  final JoinedProfile? onJoined;
 
   @override
   State<LinkedAccountsSheet> createState() => _LinkedAccountsSheetState();
@@ -36,6 +41,12 @@ class _LinkedAccountsSheetState extends State<LinkedAccountsSheet> {
   LinkCode? _linkCode;
   bool _busy = false;
 
+  /// A join of another profile the API hasn't finished ([ProfileListing.joining]).
+  PendingJoin? _pending;
+
+  /// What a join under way does with the account's data, for its progress line.
+  LinkData? _joining;
+
   /// The last failure and the last success, in the language shown.
   String Function(AppLocalizations l10n)? _error;
   String Function(AppLocalizations l10n)? _done;
@@ -45,8 +56,13 @@ class _LinkedAccountsSheetState extends State<LinkedAccountsSheet> {
     super.initState();
     _code.addListener(() => setState(() {}));
     _run((token) async {
-      final accounts = await widget.profiles.accounts(token);
-      if (mounted) setState(() => _accounts = accounts);
+      final listing = await widget.profiles.listing(token);
+      if (mounted) {
+        setState(() {
+          _accounts = listing.accounts;
+          _pending = listing.joining;
+        });
+      }
     });
   }
 
@@ -104,15 +120,119 @@ class _LinkedAccountsSheetState extends State<LinkedAccountsSheet> {
   });
 
   void _link() => _run((token) async {
-    final accounts = await widget.profiles.link(token, _code.text.trim());
+    final code = _code.text.trim();
+    final List<ProfileAccount> accounts;
+    try {
+      accounts = await widget.profiles.link(token, code);
+    } on LinkHasOwnData catch (e) {
+      final data = await _askData(e);
+      if (data != null) await _join(token, code, data);
+      return;
+    }
     if (!mounted) return;
+    _linked(accounts);
+  });
+
+  void _linked(List<ProfileAccount> accounts) {
     final owner = accounts.where((a) => a.owner).map((a) => a.email);
     _changed(
       accounts,
       (l) =>
           owner.isEmpty ? l.authLinkedToProfile : l.authLinkedTo(owner.first),
     );
-  });
+  }
+
+  /// Asks what becomes of the account's own cloud data: merged into the
+  /// profile, or pruned; null: neither, no link.
+  Future<LinkData?> _askData(LinkHasOwnData refusal) => showDialog<LinkData>(
+    context: context,
+    builder: (context) {
+      final l10n = context.l10n;
+      final scheme = Theme.of(context).colorScheme;
+      return AlertDialog(
+        key: const Key('own-data-dialog'),
+        title: Text(l10n.authOwnDataTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Text(
+              refusal.more
+                  ? l10n.authOwnDataManyEvents(refusal.events)
+                  : l10n.authOwnDataEvents(refusal.events),
+            ),
+            Text('${l10n.authOwnDataMerge}: ${l10n.authOwnDataMergeHelp}'),
+            Text('${l10n.authOwnDataPrune}: ${l10n.authOwnDataPruneHelp}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const Key('own-data-cancel'),
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.authOwnDataCancel),
+          ),
+          TextButton(
+            key: const Key('own-data-prune'),
+            style: TextButton.styleFrom(foregroundColor: scheme.error),
+            onPressed: () => Navigator.pop(context, LinkData.prune),
+            child: Text(l10n.authOwnDataPrune),
+          ),
+          FilledButton(
+            key: const Key('own-data-merge'),
+            onPressed: () => Navigator.pop(context, LinkData.merge),
+            child: Text(l10n.authOwnDataMerge),
+          ),
+        ],
+      );
+    },
+  );
+
+  /// Joins the profile of [code] with the account's data as [data] (or
+  /// carries on the join under way): once it's done, this device's events
+  /// follow ([LinkedAccountsSheet.onJoined]) before the roles are checked
+  /// again, so none of the old profile's is claimed by the new one first.
+  Future<void> _join(String token, String code, LinkData data) async {
+    final from = widget.roles.profile;
+    if (mounted) setState(() => _joining = data);
+    try {
+      final ProfileJoin result;
+      try {
+        result = await widget.profiles.join(token, code, data);
+      } on RolesException catch (e) {
+        // 404: the code, or the profile being joined, is gone; no join
+        // is left to finish.
+        if (e.statusCode == 404 && mounted) setState(() => _pending = null);
+        rethrow;
+      }
+      if (!result.complete) {
+        if (mounted) {
+          setState(
+            () => _pending = PendingJoin(
+              profile: result.profile ?? '',
+              data: data,
+            ),
+          );
+        }
+        return;
+      }
+      if (result.profile case final to?) {
+        await widget.onJoined?.call(from, to, data);
+      }
+      if (!mounted) {
+        widget.roles.refresh();
+        widget.sync?.reconnect();
+        return;
+      }
+      _pending = null;
+      _linked(result.accounts);
+    } finally {
+      if (mounted) setState(() => _joining = null);
+    }
+  }
+
+  void _finishJoin(PendingJoin pending) =>
+      _run((token) => _join(token, '', pending.data));
 
   void _unlink(ProfileAccount account) => _run((token) async {
     final accounts = await widget.profiles.unlink(token, account.email);
@@ -173,7 +293,29 @@ class _LinkedAccountsSheetState extends State<LinkedAccountsSheet> {
                           onPressed: _busy ? null : () => _unlink(account),
                         ),
                 ),
-              if (widget.roles.hasAccess) ...[
+              if (_joining case final joining?) ...[
+                const LinearProgressIndicator(),
+                Text(
+                  joining == LinkData.merge
+                      ? l10n.authJoiningMerge
+                      : l10n.authJoiningPrune,
+                  key: const Key('joining'),
+                  textAlign: TextAlign.center,
+                ),
+              ] else if (_pending case final pending?) ...[
+                Text(
+                  l10n.authJoinPending,
+                  key: const Key('join-pending'),
+                  textAlign: TextAlign.center,
+                ),
+                FilledButton.icon(
+                  key: const Key('finish-join'),
+                  icon: const Icon(Icons.link),
+                  label: Text(l10n.authJoinFinish),
+                  onPressed: _busy ? null : () => _finishJoin(pending),
+                ),
+              ],
+              if (widget.roles.hasAccess && _pending == null) ...[
                 const Divider(),
                 if (code == null)
                   FilledButton.icon(

@@ -191,7 +191,7 @@
   "authLinkOtherAccount": "Have access with another Google account? Link it",
   "authCheckAgain": "Check again",
   "authLinkCodeWrong": "That code is wrong, already used or expired.",
-  "authLinkConflict": "This account can't be linked: it has cloud data of its own, or other accounts are linked to it.",
+  "authLinkConflict": "This account can't be linked: other accounts are linked to it, or it's joining another profile.",
   "authLinkTooMany": "Too many tries. Wait a minute and try again.",
   "authLinkNoBackup": "Cloud backup isn't set up, so accounts can't be linked.",
   "authRequestFailed": "The request failed (HTTP {status}).",
@@ -455,5 +455,31 @@
   },
   "authDeleteAccountUnfinished": "The cloud data is still being deleted. Try again in a minute to finish.",
   "authDeleteAccountChanged": "Your account's profile changed. Close this and try again.",
-  "authDeleteAccountSignInAgain": "Sign in again, then delete the account."
+  "authDeleteAccountSignInAgain": "Sign in again, then delete the account.",
+  "authOwnDataTitle": "This account has captures of its own",
+  "authOwnDataEvents": "{count, plural, =0{Its cloud folder holds recordings but no events.} =1{1 event is in this account's cloud.} other{{count} events are in this account's cloud.}}",
+  "@authOwnDataEvents": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "authOwnDataManyEvents": "More than {count} events are in this account's cloud.",
+  "@authOwnDataManyEvents": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "authOwnDataMerge": "Merge",
+  "authOwnDataMergeHelp": "Move them into the profile you're joining: it keeps both accounts' captures.",
+  "authOwnDataPrune": "Prune",
+  "authOwnDataPruneHelp": "Delete them for good, here and in the cloud, then link with nothing.",
+  "authOwnDataCancel": "Cancel",
+  "authJoiningMerge": "Moving this account's captures into the profile…",
+  "authJoiningPrune": "Deleting this account's captures…",
+  "authJoinPending": "Linking isn't finished: this account's captures are still being moved or deleted.",
+  "authJoinFinish": "Finish linking"
 }

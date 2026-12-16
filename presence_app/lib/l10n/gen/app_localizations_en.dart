@@ -198,6 +198,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authJoin => 'Join Presence';
 
   @override
+  String get authJoinFinish => 'Finish linking';
+
+  @override
   String get authJoinFree => 'Join free';
 
   @override
@@ -208,6 +211,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String authJoinFreeText(String email) {
     return '$email isn\'t a member of Presence yet. Join free to use it on this device.';
   }
+
+  @override
+  String get authJoinPending =>
+      'Linking isn\'t finished: this account\'s captures are still being moved or deleted.';
+
+  @override
+  String get authJoiningMerge =>
+      'Moving this account\'s captures into the profile…';
+
+  @override
+  String get authJoiningPrune => 'Deleting this account\'s captures…';
 
   @override
   String get authLeader => 'leader';
@@ -232,7 +246,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authLinkConflict =>
-      'This account can\'t be linked: it has cloud data of its own, or other accounts are linked to it.';
+      'This account can\'t be linked: other accounts are linked to it, or it\'s joining another profile.';
 
   @override
   String get authLinkNoBackup =>
@@ -285,6 +299,43 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authOsUnknown => 'Operating system unknown';
+
+  @override
+  String get authOwnDataCancel => 'Cancel';
+
+  @override
+  String authOwnDataEvents(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count events are in this account\'s cloud.',
+      one: '1 event is in this account\'s cloud.',
+      zero: 'Its cloud folder holds recordings but no events.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String authOwnDataManyEvents(int count) {
+    return 'More than $count events are in this account\'s cloud.';
+  }
+
+  @override
+  String get authOwnDataMerge => 'Merge';
+
+  @override
+  String get authOwnDataMergeHelp =>
+      'Move them into the profile you\'re joining: it keeps both accounts\' captures.';
+
+  @override
+  String get authOwnDataPrune => 'Prune';
+
+  @override
+  String get authOwnDataPruneHelp =>
+      'Delete them for good, here and in the cloud, then link with nothing.';
+
+  @override
+  String get authOwnDataTitle => 'This account has captures of its own';
 
   @override
   String get authOwner => 'Owner';

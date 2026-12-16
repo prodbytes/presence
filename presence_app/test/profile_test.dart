@@ -528,7 +528,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('linked-accounts')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('cloud data of its own'), findsOneWidget);
+      expect(
+        find.textContaining('other accounts are linked to it'),
+        findsOneWidget,
+      );
     });
   });
 }

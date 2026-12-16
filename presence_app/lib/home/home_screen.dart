@@ -86,6 +86,7 @@ class HomeScreen extends StatefulWidget {
     this.showDevice,
     this.deleteDevice,
     this.deleteAccount,
+    this.onJoined,
     this.screenOff,
   });
 
@@ -103,6 +104,10 @@ class HomeScreen extends StatefulWidget {
 
   /// Deletes the signed-in account, from the account sheet's last button.
   final DeleteAccount? deleteAccount;
+
+  /// This device's side of joining a profile with the account's own data
+  /// ([LinkedAccountsSheet.onJoined]).
+  final JoinedProfile? onJoined;
 
   /// Where the open tab is remembered, so a browser refresh comes back to
   /// it; defaults to the platform's ([TabMemory]).
@@ -729,6 +734,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         showDevice: widget.showDevice,
         deleteDevice: widget.deleteDevice,
         deleteAccount: widget.deleteAccount,
+        onJoined: widget.onJoined,
         joinFree: widget.store?.joinFree,
         onHelp: _showHelp ? _openHelp : null,
         modeMenu: _onCamera && _hasAccess
@@ -867,6 +873,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           showDevice: widget.showDevice,
                           deleteDevice: widget.deleteDevice,
                           deleteAccount: widget.deleteAccount,
+                          onJoined: widget.onJoined,
                           grabs: _grabs,
                           grabDevice: _hasAccess ? _grabDevice : null,
                           grabDevices: _hasAccess ? _grabDevices : null,

@@ -152,6 +152,20 @@
    - the roles are checked again, and Settings shows the new profile ID;
    - cloud sync starts over on the profile's folder.
 
+- **An account with captures of its own is asked first.** When the
+  joining account owns a profile whose cloud folder isn't empty, the link
+  answers 409 with `"reason": "ownData"` and how many events the folder
+  holds (`"events"`, counted up to 10,000, with `"more"` past that). The
+  sheet asks, with that count, what becomes of them:
+  - **Merge:** they move into the profile it joins, which then has the sum
+    of both accounts' captures;
+  - **Prune:** they're deleted, in the cloud and on this device, and the
+    account joins with nothing;
+  - **Cancel:** nothing is linked, and the code still works.
+
+  The choice goes back as `?data=merge` or `?data=prune` with the same
+  code. See [Merging or pruning](#merging-or-pruning).
+
 - **Codes:**
   - 8 characters from 32 that don't look alike (no I, O, 0 or 1), so 40
     bits; typed in any case, with or without the dash;
@@ -164,13 +178,69 @@
     deletion lags;
   - both code routes are throttled to 1 request a second (burst 5).
 - **Refused (409)** when the joining subject owns its profile and:
-  - that profile has cloud data: its folder isn't empty (one without an
-    identity has none). Linking would strand the data;
-  - other subjects are linked to it.
+  - other subjects are linked to it (`"reason": "linked"`);
+  - that profile has cloud data and the link doesn't say what becomes of
+    it (`"reason": "ownData"`, above). Its folder isn't empty; one without
+    an identity has none.
 
   A subject linked to another profile (not its owner) can move. A wrong,
   used or expired code answers 404, before anything is made for the
   caller.
+
+## Merging or pruning
+
+A link with `?data=merge` or `?data=prune`, from an account whose own
+profile has cloud data (`ProfileHandler.join`):
+
+- **The code is used up first.** The profile is then marked as
+  **joining** the code's profile (`joinTarget` and `joinData` on its row,
+  set once), and its unused link codes are deleted, so nobody joins a
+  profile that's going. Making a code for it answers 409 (`"reason":
+  "joining"`).
+- **The folder, a request at a time.** Merge moves every object of the
+  account's folder into the target's at the same path; prune deletes
+  them. A request works for up to 20 seconds (as [account
+  deletion](account-deletion.md)); until the folder is empty it answers
+  202 `{"joining", "data", "objects", "complete": false}`. The account is
+  still in its own profile meanwhile, and the listing says so
+  (`"joining": {"profile", "data"}`). The app asks again (up to 30
+  times), with or without the code: a join under way carries on,
+  whatever the body or `data` say.
+- **A move is S3's own copy** (`CopyObject` within the bucket, 16 at a
+  time, then `DeleteObjects`). No bytes pass through the function, and
+  each copy is written now, so a device of the target that hasn't yet
+  purged what's older than the [encryption marker](encryption.md) leaves
+  it alone. What the target has already of its own is kept, and the
+  account's copy deleted: a device's settings (`devices/<id>/settings.json`,
+  where the same device was in both) and the marker. A marker the
+  target lacks is copied first, so nothing moved is older than it. A
+  streamer's chunks waiting to be searched (`ingest/`) are deleted, not
+  moved: a new `.ingest.json` would start the cloud detector on a chunk
+  that may not be there yet. Media stay readable: each device's media key
+  is in its settings, which move with them.
+- **Then the rest, and the link.** Merge moves the account's Feedback and
+  Help messages into the target's conversation (one at a time the target
+  has already stays put) and its cloud recognition labels to the target,
+  as labeled now, so the target's next [training check](cloud-recognition.md)
+  counts them; its model is deleted. Prune deletes both. Then its Cognito
+  identity (and live sync's IoT policy), its devices' stream keys and
+  its link codes go, the account is linked to the target, and, last, its
+  profile row is deleted: until then a retry finds the join and finishes
+  it. The answer is the listing. Nobody signs out.
+- **A target that's gone** (its owner deleted it meanwhile) ends the join:
+  404, the mark is removed, and the account keeps its profile with what's
+  left in it. What already moved went with the target.
+- **On the device** (`_joinedProfile` in
+  [main.dart](../presence_app/lib/main.dart)), before the roles are
+  checked again: merge gives the target every event of the old profile
+  here, whichever device or account recorded it (`Persistence.moveProfile`),
+  since its folder is the target's now; prune deletes them
+  (`Persistence.deleteProfile`, as [account deletion](account-deletion.md)).
+  The device then uploads its events into the target's folder, as for
+  any new folder.
+- **Interrupted:** the sheet shows "Linking isn't finished" with
+  **Finish linking**, after the app's 30 rounds or whenever it opens with
+  a join under way.
 
 ## Unlinking
 
@@ -190,9 +260,9 @@
 | Route | Who | Answer |
 |---|---|---|
 | `POST /api/auth/credentials` | `presence_user` (body: this device's ID, or empty) | `{"identityId", "token", "deviceLimit", "devices", "tier"}`: the token tagged `tier` `premium` (Premium and Pro) or `free`; the device added to the profile's `devices`; 403 `{"reason": "deviceLimit", "deviceLimit", "devices"}` and no token for a device past the plan's limit ([Plans](premium.md#devices)) |
-| `GET /api/auth/profile` | any verified account | `{"profile", "shared", "accounts": [{email, owner, current}]}`: the subject's profile, made at its first sign-in (`?profile=` is ignored); `shared`, what it shares from the owner (`[]` for the owner) |
+| `GET /api/auth/profile` | any verified account | `{"profile", "shared", "accounts": [{email, owner, current}]}`: the subject's profile, made at its first sign-in (`?profile=` is ignored); `shared`, what it shares from the owner (`[]` for the owner); `joining` `{"profile", "data"}` while the owner's join of another isn't done |
 | `POST /api/auth/profile/link-code` | `presence_user` | 201 `{"code": "ABCD-EFGH", "expiresAt"}` |
-| `POST /api/auth/profile/link` | any verified account (body: the code) | the listing, or 404 / 409 |
+| `POST /api/auth/profile/link` | any verified account (body: the code; `?data=merge` or `prune` for an account with its own cloud data) | the listing; 202 `{"joining", "data", "objects", "complete": false}` while a merge or prune isn't done; 404; 409 with `reason` `linked` or `ownData` (with `events`, `more`) |
 | `POST /api/auth/profile/unlink` | a member (body: the email) | the listing, or 404, or 409 for the owner |
 | `POST /api/auth/profile/devices/remove` | `presence_user` (body: a device ID) | `{"deviceLimit", "devices"}`: the device taken off the profile's list |
 | `POST /api/auth/account/delete` | any verified account (body: its profile ID) | `{"deleted": "profile" \| "account" \| "nothing", …, "complete"}`: the owner deletes the whole profile, a linked account leaves it (202 while the folder is still being deleted; 409 for another profile ID); see [Account deletion](account-deletion.md) |
@@ -221,7 +291,7 @@ deleted, and the contents live only in AWS.
 
 | Table | Key | Attributes |
 |---|---|---|
-| `ProfilesTable` | `id` (the profile ID) | `createdAt`, `lastSignInAt` (epoch ms), `ownerSubject`, `ownerEmail` (verified only), `ownerHd`, `identityId`, `devices` (device IDs in the order they came, at most 50) |
+| `ProfilesTable` | `id` (the profile ID) | `createdAt`, `lastSignInAt` (epoch ms), `ownerSubject`, `ownerEmail` (verified only), `ownerHd`, `identityId`, `devices` (device IDs in the order they came, at most 50), `joinTarget` and `joinData` (while its owner merges or prunes into another) |
 | `ProfileSubjectsTable` | `subject` (`<iss>#<sub>`); index `profile` by `profileId` | `profileId`, `email` (lowercase), `linkedAt` (epoch ms) |
 | `LinkCodesTable` | `code` (its SHA-256) | `profileId`, `createdBy`, `expiresAt` (epoch s, TTL) |
 
@@ -240,6 +310,13 @@ deleted, and the contents live only in AWS.
   - it may also call `GetOpenIdTokenForDeveloperIdentity` and
     `DeleteIdentities` on this pool only, and `s3:ListBucket` on the
     user-data bucket, to see whether a folder is empty;
+  - to [merge](#merging-or-pruning), `s3:GetObject` and `s3:PutObject` on
+    any key of the bucket (`CopyObject`, `HeadObject`): like
+    `s3:DeleteObject`, IAM can't narrow it to folders known only at run
+    time, so the function copies only from the caller's own profile's
+    folder into the one its link code named (both identity-shaped);
+    and `PutItem` on the recognition and Feedback tables, for the labels
+    and messages it moves;
   - for [account deletion](account-deletion.md#least-privilege) it may
     delete the bucket's objects (only the caller's own profile's folder,
     by its code), scan stream keys, and query and delete the profile's
@@ -293,7 +370,10 @@ deleted, and the contents live only in AWS.
   and `LinkedAccountsSheet` ([lib/auth/linked_accounts_sheet.dart](../presence_app/lib/auth/linked_accounts_sheet.dart))
   handle linking. After a link or unlink, `RolesService.refresh()` checks
   again, and `CloudSync.reconnect()` drops the credentials and starts over,
-  as for a new user.
+  as for a new user. A link refused for the account's own data throws
+  `LinkHasOwnData`; `ProfileClient.join` sends the choice (`LinkData`) and
+  asks again while the answer is 202; `ProfileClient.listing` gives the
+  join under way (`PendingJoin`).
 
 ## Verified
 
@@ -312,7 +392,7 @@ deleted, and the contents live only in AWS.
   - only a verified email is kept as the owner's (with its `hd`), an
     unverified one never replaces it, and one kept unverified before is
     dropped.
-- `ProfileTest` (JUnit, 30 tests):
+- `ProfileTest` (JUnit, 37 tests):
   - an existing user keeps the identity they have; a profile without one
     gets one made for it;
   - credentials need `presence_user`;
@@ -326,12 +406,25 @@ deleted, and the contents live only in AWS.
   - codes are single-use, expire, are well-formed, and are stored only as
     hashes;
   - only members make codes;
-  - a subject with its own data isn't linked;
+  - a subject with its own data isn't linked without a choice, and the
+    refusal says how many events it has;
+  - merging moves its folder, Feedback and labels into the target and
+    deletes its profile and identity, signing nobody out; pruning deletes
+    them;
+  - a big merge carries on over requests, without the code, the listing
+    saying so and no code made meanwhile; a join whose target went ends
+    and keeps what's left; `data` is only merge or prune; an account
+    without data joins whatever it says;
   - a profile with linked subjects can't join another, but a linked
     subject can move;
   - unlinking never removes the owner, and an unlinked subject gets a new
     profile;
   - the listing, 503 without cloud sync, and unverified emails.
+- `ProfileBackendTest`: a move copies every object into the target and
+  deletes it, keeps the target's settings and marker, drops `ingest/`,
+  copies a missing marker first, stops when its time is up, and only
+  between identities' folders; events are counted up to a maximum; a
+  merged profile's Feedback and labels move.
 - Flutter:
   - `roles_test.dart`: no profile signed out or in DEV; a sign-in gets the
     account's (without access too), with nothing sent; two devices of the
@@ -348,7 +441,12 @@ deleted, and the contents live only in AWS.
   - `profile_test.dart`:
     - the credentials exchange, reused while valid, and 401 versus 403;
     - `reconnect` switches folders;
-    - linking with a code, making a code, unlinking, and a refused link.
+    - linking with a code, making a code, unlinking, and a refused link;
+  - `link_own_data_test.dart`: the refusal's count, the choice sent and
+    asked again while 202, the listing's join under way;
+    `Persistence.moveProfile`; in the app, Merge brings this device's
+    events along, Prune deletes them, Cancel links nothing, and a join
+    not finished offers Finish linking (also when the sheet opens).
 - Floci: the stack deploys with the tables, the function and its routes.
 
 ## Known limitations
@@ -358,9 +456,15 @@ deleted, and the contents live only in AWS.
   identities and credentials for Floci's bucket (see [Local
   cloud](local-cloud.md)). Production calls AWS.
 
-- **No merge:** a subject whose own profile has cloud data can't be
-  linked. Its data is erased with the bucket's 365 days, or it can stay
-  unlinked.
+- **A merge isn't atomic.** Until it's done the account's data is split
+  between the two folders; the target's members see what has moved. Another
+  device of the account still in the old profile can upload into its folder
+  until its credentials (an hour) end; what comes after the last request's
+  check stays there, with no profile, until the bucket's 365 days.
+- **Only an owner with no linked accounts merges or prunes:** a profile
+  others are linked to is still refused (unlink them first).
+- A merged profile's streamers stop: their stream keys go with it. Add
+  them again to the profile joined.
 - Roles are still per email (in rbacr), and so are subscriptions
   (at nu01.com). Linked subjects share the owner's membership and premium only.
 - Google stays a login provider of the pool. An account can therefore

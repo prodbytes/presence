@@ -700,8 +700,51 @@ class FakeProfileClient implements ProfileClient {
   @override
   Future<List<ProfileAccount>> link(String idToken, String code) async {
     if (error case final e?) throw e;
+    if (ownData case final events?) {
+      throw LinkHasOwnData(events: events);
+    }
     linked.add(code);
     return members = joins;
+  }
+
+  /// When set, [link] refuses: the account has this many events of its own.
+  int? ownData;
+
+  /// The join under way ([listing]'s), and how many more [join] calls it
+  /// takes to finish: 0 finishes at the first.
+  PendingJoin? joining;
+  int joinRoundsLeft = 0;
+
+  /// The profile [join] joins.
+  String joinedProfile = 'huge_wavy_darter';
+
+  /// Each [join]: its code and data.
+  final joined = <(String, LinkData)>[];
+
+  @override
+  Future<ProfileListing> listing(String idToken) async => ProfileListing(
+    profile: 'automatic_paranoid_axolotl',
+    accounts: await accounts(idToken),
+    joining: joining,
+  );
+
+  @override
+  Future<ProfileJoin> join(
+    String idToken,
+    String code,
+    LinkData data, {
+    int rounds = 30,
+  }) async {
+    if (error case final e?) throw e;
+    joined.add((code, data));
+    if (joinRoundsLeft > 0) {
+      joinRoundsLeft--;
+      joining ??= PendingJoin(profile: joinedProfile, data: data);
+      return const ProfileJoin(complete: false);
+    }
+    joining = null;
+    ownData = null;
+    return ProfileJoin(profile: joinedProfile, accounts: members = joins);
   }
 
   /// The profiles [deleteAccount] was asked to delete the account of.

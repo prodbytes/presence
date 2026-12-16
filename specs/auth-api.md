@@ -249,7 +249,12 @@ them while the health stack imports them. The API's routes:
     `DeleteIdentities` in this pool, and `s3:DeleteObject` on any key of
     the user-data bucket: IAM can't narrow it to the caller's folder,
     known only at run time, so the function deletes only the caller's own
-    profile's `<identity ID>/` (an identity-shaped prefix, never empty).
+    profile's `<identity ID>/` (an identity-shaped prefix, never empty);
+  - for a link that [merges](profiles.md#merging-or-pruning) the
+    account's own data, `s3:GetObject` and `s3:PutObject` on any key of
+    the bucket (`CopyObject`, `HeadObject`), copying only from the
+    caller's own profile's folder into the one its link code named, and
+    `PutItem` on the recognition and Feedback tables.
     A compromised function could delete any profile's cloud data.
 - **AWS clients and errors:** each function makes one HTTP client and one
   DynamoDB client per instance (`Aws`), shared by its stores. When AWS (or

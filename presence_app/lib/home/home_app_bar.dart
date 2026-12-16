@@ -39,6 +39,7 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.showDevice,
     this.deleteDevice,
     this.deleteAccount,
+    this.onJoined,
     this.onHelp,
     this.modeMenu,
     this.joinFree,
@@ -77,6 +78,10 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Deletes the signed-in account, from the account sheet's last button.
   final DeleteAccount? deleteAccount;
+
+  /// This device's side of joining a profile with the account's own data
+  /// ([LinkedAccountsSheet.onJoined]).
+  final JoinedProfile? onJoined;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -146,6 +151,7 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
               rbacr: rbacr,
               profiles: profiles,
               joinFree: joinFree,
+              onJoined: onJoined,
             ),
           AccountButton(
             auth: auth,
@@ -156,6 +162,7 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
             showDevice: showDevice,
             deleteDevice: deleteDevice,
             deleteAccount: deleteAccount,
+            onJoined: onJoined,
           ),
           const SizedBox(width: 4),
         ],

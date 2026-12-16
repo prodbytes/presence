@@ -139,6 +139,26 @@ final class LocalCloudBackend implements ProfileHandler.Backend {
     }
 
     @Override
+    public int countEvents(String identityId, int max) {
+        return aws.countEvents(identityId, max);
+    }
+
+    @Override
+    public ProfileHandler.FolderDeletion moveFolder(String from, String to, java.time.Instant deadline) {
+        return aws.moveFolder(from, to, deadline);
+    }
+
+    @Override
+    public int moveFeedback(String from, String to) {
+        return aws.moveFeedback(from, to);
+    }
+
+    @Override
+    public int moveRecognition(String from, String to, long labeledAt) {
+        return aws.moveRecognition(from, to, labeledAt);
+    }
+
+    @Override
     public void allowLiveSync(String identityId) {
         // Floci's broker has no policies.
     }

@@ -196,6 +196,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get authJoin => 'Únete a Presence';
 
   @override
+  String get authJoinFinish => 'Terminar de vincular';
+
+  @override
   String get authJoinFree => 'Unirse gratis';
 
   @override
@@ -206,6 +209,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String authJoinFreeText(String email) {
     return '$email aún no es miembro de Presence. Únete gratis para usarlo en este dispositivo.';
   }
+
+  @override
+  String get authJoinPending =>
+      'La vinculación no ha terminado: las capturas de esta cuenta aún se están moviendo o borrando.';
+
+  @override
+  String get authJoiningMerge =>
+      'Moviendo las capturas de esta cuenta al perfil…';
+
+  @override
+  String get authJoiningPrune => 'Borrando las capturas de esta cuenta…';
 
   @override
   String get authLeader => 'líder';
@@ -230,7 +244,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get authLinkConflict =>
-      'Esta cuenta no se puede vincular: tiene sus propios datos en la nube u otras cuentas vinculadas.';
+      'Esta cuenta no se puede vincular: tiene otras cuentas vinculadas o se está uniendo a otro perfil.';
 
   @override
   String get authLinkNoBackup =>
@@ -285,6 +299,43 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get authOsUnknown => 'Sistema operativo desconocido';
+
+  @override
+  String get authOwnDataCancel => 'Cancelar';
+
+  @override
+  String authOwnDataEvents(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Hay $count eventos en la nube de esta cuenta.',
+      one: 'Hay 1 evento en la nube de esta cuenta.',
+      zero: 'Su carpeta en la nube tiene grabaciones pero ningún evento.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String authOwnDataManyEvents(int count) {
+    return 'Hay más de $count eventos en la nube de esta cuenta.';
+  }
+
+  @override
+  String get authOwnDataMerge => 'Combinar';
+
+  @override
+  String get authOwnDataMergeHelp =>
+      'Moverlas al perfil al que te unes: conservará las capturas de ambas cuentas.';
+
+  @override
+  String get authOwnDataPrune => 'Eliminar';
+
+  @override
+  String get authOwnDataPruneHelp =>
+      'Borrarlas para siempre, aquí y en la nube, y vincular sin nada.';
+
+  @override
+  String get authOwnDataTitle => 'Esta cuenta tiene sus propias capturas';
 
   @override
   String get authOwner => 'Propietaria';
