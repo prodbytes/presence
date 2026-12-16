@@ -17,10 +17,13 @@ import software.amazon.awssdk.services.iot.IotClient;
 import software.amazon.awssdk.services.iot.model.AttachPolicyRequest;
 import software.amazon.awssdk.services.iot.model.DetachPolicyRequest;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -30,7 +33,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 import static presence.auth.Attrs.text;
@@ -38,7 +45,8 @@ import static presence.auth.Attrs.text;
 /**
  * {@link ProfileHandler.Backend} in AWS: the link-codes table (DynamoDB),
  * the identity pool (Cognito, its developer provider), the user-data
- * bucket (S3, only to see whether a folder is empty) and live sync's IoT
+ * bucket (S3: whether a folder is empty, and a profile's folder deleted, or
+ * moved into the one it joins) and live sync's IoT
  * policy (AWS IoT, attached to each identity). Profiles and their subjects
  * are {@link Profiles}'.
  */
@@ -294,10 +302,7 @@ final class ProfileBackend implements ProfileHandler.Backend {
      */
     @Override
     public ProfileHandler.FolderDeletion deleteFolder(String identityId, Instant deadline) {
-        if (identityId == null || !IDENTITY_ID.matcher(identityId).matches()) {
-            // Never a prefix that could reach other folders, or the bucket.
-            throw new IllegalArgumentException("not an identity ID");
-        }
+        checkIdentity(identityId);
         var prefix = identityId + "/";
         var deleted = 0;
         while (true) {
@@ -315,20 +320,245 @@ final class ProfileBackend implements ProfileHandler.Backend {
             if (keys.isEmpty()) {
                 return new ProfileHandler.FolderDeletion(deleted, true);
             }
-            var result = s3.deleteObjects(DeleteObjectsRequest.builder()
-                    .bucket(bucket)
-                    .delete(Delete.builder().objects(keys).quiet(true).build())
-                    .build());
-            if (result.hasErrors() && !result.errors().isEmpty()) {
-                var first = result.errors().getFirst();
-                throw new IllegalStateException("S3 didn't delete " + result.errors().size() + " of "
-                        + keys.size() + " objects: " + first.code());
-            }
+            deleteObjects(keys);
             deleted += keys.size();
             if (!clock.instant().isBefore(deadline)) {
                 return new ProfileHandler.FolderDeletion(deleted, false);
             }
         }
+    }
+
+    /** Deletes {@code keys} (at most 1000) from the bucket in one {@code DeleteObjects}. */
+    private void deleteObjects(List<ObjectIdentifier> keys) {
+        var result = s3.deleteObjects(DeleteObjectsRequest.builder()
+                .bucket(bucket)
+                .delete(Delete.builder().objects(keys).quiet(true).build())
+                .build());
+        if (result.hasErrors() && !result.errors().isEmpty()) {
+            var first = result.errors().getFirst();
+            throw new IllegalStateException("S3 didn't delete " + result.errors().size() + " of "
+                    + keys.size() + " objects: " + first.code());
+        }
+    }
+
+    /** Never a prefix that could reach other folders, or the bucket. */
+    private static void checkIdentity(String identityId) {
+        if (identityId == null || !IDENTITY_ID.matcher(identityId).matches()) {
+            throw new IllegalArgumentException("not an identity ID");
+        }
+    }
+
+    @Override
+    public int countEvents(String identityId, int max) {
+        checkIdentity(identityId);
+        var count = 0;
+        var request = ListObjectsV2Request.builder()
+                .bucket(bucket)
+                .prefix(identityId + "/events/")
+                .maxKeys(1000)
+                .build();
+        for (var page : s3.listObjectsV2Paginator(request)) {
+            for (var object : page.contents()) {
+                if (object.key() != null && object.key().endsWith(".json") && ++count >= max) {
+                    return max;
+                }
+            }
+        }
+        return count;
+    }
+
+    /** The encryption marker at a folder's root ({@code encryption.json}, see specs/encryption.md). */
+    static final String MARKER = "encryption.json";
+
+    /** How many objects a move copies at once, then deletes, between looks at the deadline. */
+    static final int MOVE_CHUNK = 100;
+
+    /** Copies run on these, {@link #MOVE_CHUNK} at a time (S3's client takes 50 connections). */
+    private static final ExecutorService COPIERS = Executors.newFixedThreadPool(16, r -> {
+        var thread = new Thread(r, "presence-move");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /**
+     * Copies each object of {@code from}'s folder to the same path in
+     * {@code to}'s ({@code CopyObject}, within the bucket), {@link
+     * #MOVE_CHUNK} at once, and deletes them from {@code from}'s, until it's
+     * empty or {@code deadline} passes. A copy is S3's: no bytes pass
+     * through here, and it's written now, so a device of {@code to}'s that
+     * purges what's older than the encryption marker leaves it alone.
+     * <ul>
+     *   <li>{@code to}'s own are kept: a device's settings ({@code
+     *       devices/…}) or the marker it already has isn't replaced; {@code
+     *       from}'s copy is deleted.</li>
+     *   <li>The marker goes first: copied when {@code to} has none, so
+     *       nothing moved is older than it.</li>
+     *   <li>A streamer's chunks waiting to be searched ({@code ingest/}) are
+     *       deleted, not moved: a new job there would start the cloud
+     *       detector on a chunk that may not be there yet.</li>
+     * </ul>
+     */
+    @Override
+    public ProfileHandler.FolderDeletion moveFolder(String from, String to, Instant deadline) {
+        checkIdentity(from);
+        checkIdentity(to);
+        if (from.equals(to)) {
+            throw new IllegalArgumentException("a folder can't move into itself");
+        }
+        var fromPrefix = from + "/";
+        var toPrefix = to + "/";
+        var moved = 0;
+        if (exists(fromPrefix + MARKER)) {
+            if (!exists(toPrefix + MARKER)) {
+                copy(fromPrefix + MARKER, toPrefix + MARKER);
+            }
+            deleteObjects(List.of(ObjectIdentifier.builder().key(fromPrefix + MARKER).build()));
+            moved++;
+        }
+        while (true) {
+            var page = s3.listObjectsV2(ListObjectsV2Request.builder()
+                    .bucket(bucket)
+                    .prefix(fromPrefix)
+                    .maxKeys(1000)
+                    .build());
+            var keys = new ArrayList<String>();
+            for (var object : page.contents()) {
+                if (object.key() != null && object.key().startsWith(fromPrefix)) {
+                    keys.add(object.key());
+                }
+            }
+            if (keys.isEmpty()) {
+                return new ProfileHandler.FolderDeletion(moved, true);
+            }
+            for (var i = 0; i < keys.size(); i += MOVE_CHUNK) {
+                var chunk = keys.subList(i, Math.min(keys.size(), i + MOVE_CHUNK));
+                var copies = chunk.stream()
+                        .map(key -> CompletableFuture.runAsync(
+                                () -> moveOne(key, toPrefix + key.substring(fromPrefix.length()),
+                                        key.substring(fromPrefix.length())), COPIERS))
+                        .toList();
+                try {
+                    copies.forEach(CompletableFuture::join);
+                } catch (CompletionException e) {
+                    throw e.getCause() instanceof RuntimeException cause ? cause : e;
+                }
+                deleteObjects(chunk.stream().map(k -> ObjectIdentifier.builder().key(k).build()).toList());
+                moved += chunk.size();
+                if (!clock.instant().isBefore(deadline)) {
+                    return new ProfileHandler.FolderDeletion(moved, false);
+                }
+            }
+        }
+    }
+
+    /** Copies one object of a move to {@code dest}, unless it's one to drop or {@code to} keeps its own. */
+    private void moveOne(String key, String dest, String path) {
+        if (path.startsWith("ingest/")) {
+            return;
+        }
+        if ((path.startsWith("devices/") || path.equals(MARKER)) && exists(dest)) {
+            return;
+        }
+        copy(key, dest);
+    }
+
+    private void copy(String key, String dest) {
+        s3.copyObject(CopyObjectRequest.builder()
+                .sourceBucket(bucket)
+                .sourceKey(key)
+                .destinationBucket(bucket)
+                .destinationKey(dest)
+                .build());
+    }
+
+    /** Whether the bucket has {@code key} ({@code HeadObject}). */
+    private boolean exists(String key) {
+        try {
+            s3.headObject(HeadObjectRequest.builder().bucket(bucket).key(key).build());
+            return true;
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                return false;
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Puts each message of {@code from}'s conversation in {@code to}'s, at
+     * the same time ({@code sentAt}), then deletes it. One whose time {@code
+     * to} has already is left where it is.
+     */
+    @Override
+    public int moveFeedback(String from, String to) {
+        if (feedbackTable == null) {
+            return 0;
+        }
+        var query = QueryRequest.builder()
+                .tableName(feedbackTable)
+                .keyConditionExpression("#c = :c")
+                .expressionAttributeNames(Map.of("#c", "conversation"))
+                .expressionAttributeValues(Map.of(":c", AttributeValue.fromS(from)))
+                .consistentRead(true)
+                .build();
+        var moved = 0;
+        for (var page : dynamo.queryPaginator(query)) {
+            for (var item : page.items()) {
+                var copy = new java.util.HashMap<>(item);
+                copy.put("conversation", AttributeValue.fromS(to));
+                try {
+                    dynamo.putItem(PutItemRequest.builder()
+                            .tableName(feedbackTable)
+                            .item(copy)
+                            .conditionExpression("attribute_not_exists(sentAt)")
+                            .build());
+                } catch (ConditionalCheckFailedException e) {
+                    System.err.println("presence: a Feedback message of " + from + " at "
+                            + item.get("sentAt").n() + " wasn't moved: " + to + " has one then");
+                    continue;
+                }
+                dynamo.deleteItem(DeleteItemRequest.builder()
+                        .tableName(feedbackTable)
+                        .key(Map.of("conversation", item.get("conversation"), "sentAt", item.get("sentAt")))
+                        .build());
+                moved++;
+            }
+        }
+        return moved;
+    }
+
+    /** Recognition labels' items: {@code label#<id>} (the model is {@code model}). */
+    private static final String LABEL = "label#";
+
+    @Override
+    public int moveRecognition(String from, String to, long labeledAt) {
+        if (recognitionTable == null) {
+            return 0;
+        }
+        var query = QueryRequest.builder()
+                .tableName(recognitionTable)
+                .keyConditionExpression("#p = :p")
+                .expressionAttributeNames(Map.of("#p", "profile"))
+                .expressionAttributeValues(Map.of(":p", AttributeValue.fromS(from)))
+                .consistentRead(true)
+                .build();
+        var moved = 0;
+        var keys = new ArrayList<Map<String, AttributeValue>>();
+        for (var page : dynamo.queryPaginator(query)) {
+            for (var item : page.items()) {
+                keys.add(Map.of("profile", item.get("profile"), "item", item.get("item")));
+                if (!text(item, "item").startsWith(LABEL)) {
+                    continue;
+                }
+                var copy = new java.util.HashMap<>(item);
+                copy.put("profile", AttributeValue.fromS(to));
+                copy.put("labeledAt", AttributeValue.fromN(Long.toString(labeledAt)));
+                dynamo.putItem(PutItemRequest.builder().tableName(recognitionTable).item(copy).build());
+                moved++;
+            }
+        }
+        deleteAll(recognitionTable, keys);
+        return moved;
     }
 
     /**

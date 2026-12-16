@@ -376,6 +376,12 @@ abstract class AppLocalizations {
   /// **'Join Presence'**
   String get authJoin;
 
+  /// No description provided for @authJoinFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish linking'**
+  String get authJoinFinish;
+
   /// No description provided for @authJoinFree.
   ///
   /// In en, this message translates to:
@@ -393,6 +399,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{email} isn\'t a member of Presence yet. Join free to use it on this device.'**
   String authJoinFreeText(String email);
+
+  /// No description provided for @authJoinPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Linking isn\'t finished: this account\'s captures are still being moved or deleted.'**
+  String get authJoinPending;
+
+  /// No description provided for @authJoiningMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Moving this account\'s captures into the profile…'**
+  String get authJoiningMerge;
+
+  /// No description provided for @authJoiningPrune.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting this account\'s captures…'**
+  String get authJoiningPrune;
 
   /// The profile's leading streamer, in the device list
   ///
@@ -433,7 +457,7 @@ abstract class AppLocalizations {
   /// No description provided for @authLinkConflict.
   ///
   /// In en, this message translates to:
-  /// **'This account can\'t be linked: it has cloud data of its own, or other accounts are linked to it.'**
+  /// **'This account can\'t be linked: other accounts are linked to it, or it\'s joining another profile.'**
   String get authLinkConflict;
 
   /// No description provided for @authLinkNoBackup.
@@ -525,6 +549,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Operating system unknown'**
   String get authOsUnknown;
+
+  /// No description provided for @authOwnDataCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get authOwnDataCancel;
+
+  /// No description provided for @authOwnDataEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Its cloud folder holds recordings but no events.} =1{1 event is in this account\'s cloud.} other{{count} events are in this account\'s cloud.}}'**
+  String authOwnDataEvents(int count);
+
+  /// No description provided for @authOwnDataManyEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'More than {count} events are in this account\'s cloud.'**
+  String authOwnDataManyEvents(int count);
+
+  /// No description provided for @authOwnDataMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get authOwnDataMerge;
+
+  /// No description provided for @authOwnDataMergeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move them into the profile you\'re joining: it keeps both accounts\' captures.'**
+  String get authOwnDataMergeHelp;
+
+  /// No description provided for @authOwnDataPrune.
+  ///
+  /// In en, this message translates to:
+  /// **'Prune'**
+  String get authOwnDataPrune;
+
+  /// No description provided for @authOwnDataPruneHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete them for good, here and in the cloud, then link with nothing.'**
+  String get authOwnDataPruneHelp;
+
+  /// No description provided for @authOwnDataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This account has captures of its own'**
+  String get authOwnDataTitle;
 
   /// The profile's owner account
   ///

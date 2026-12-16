@@ -7783,3 +7783,25 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        (the iOS 27.2 SDK, the Xcode the app is built with on the Mac); it
        fails before the build when the iOS SDK is older than 27.
      - Specs: [Release](release.md).
+528. **Linking an account with its own captures: merge or prune.** (2026-12-16)
+     - Asked: when linking into an existing account, ask whether to
+       merge (have the sum of captures) or prune (delete all and link
+       in).
+     - Before: the link was refused (409) when the joining account's
+       own profile had cloud data.
+     - Changed: that refusal now says `"reason": "ownData"` and how many
+       events the folder holds, and Linked accounts asks Merge, Prune or
+       Cancel. The link, sent again with `?data=merge|prune`, uses up the
+       code and marks the account's profile as joining. Then, over as
+       many requests as it takes (202 until done), it moves the folder into the
+       target's (S3 `CopyObject`; the target's own device settings and
+       encryption marker kept, `ingest/` dropped) or deletes it. It moves
+       or deletes the Feedback messages and recognition labels, deletes
+       the old identity, stream keys and profile, and links the account.
+       On the device, merge gives the old profile's events to the new one
+       (`Persistence.moveProfile`); prune deletes them. A join left
+       unfinished shows **Finish linking**. The function gained
+       `s3:GetObject`/`s3:PutObject` on the bucket and `PutItem` on the
+       recognition and Feedback tables.
+     - Specs: [Profiles](profiles.md#merging-or-pruning),
+       [Auth API](auth-api.md), [Sign-in](sign-in.md).

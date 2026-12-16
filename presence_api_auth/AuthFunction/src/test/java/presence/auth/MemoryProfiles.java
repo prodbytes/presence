@@ -67,6 +67,7 @@ class MemoryProfiles implements Profiles.Store {
         details.remove(id);
         devices.remove(id);
         leaders.remove(id);
+        joins.remove(id);
     }
 
     @Override
@@ -153,5 +154,27 @@ class MemoryProfiles implements Profiles.Store {
         if (current != null && current.device().equals(deviceId)) {
             leaders.remove(profileId);
         }
+    }
+
+    /** profile ID -> the join its owner started. */
+    final Map<String, Profiles.Joining> joins = new HashMap<>();
+
+    @Override
+    public Profiles.Joining joining(String profileId) {
+        return joins.get(profileId);
+    }
+
+    @Override
+    public boolean startJoining(String profileId, String target, String data) {
+        if (!profiles.containsKey(profileId) || joins.containsKey(profileId)) {
+            return false;
+        }
+        joins.put(profileId, new Profiles.Joining(target, data));
+        return true;
+    }
+
+    @Override
+    public void stopJoining(String profileId) {
+        joins.remove(profileId);
     }
 }

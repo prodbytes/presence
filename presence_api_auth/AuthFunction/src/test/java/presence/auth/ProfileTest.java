@@ -185,7 +185,59 @@ class ProfileTest {
             codes.values().removeIf(c -> c.profileId().equals(profileId));
             return before - codes.size();
         }
+
+        @Override
+        public int countEvents(String identityId, int max) {
+            return Math.min(max, folderEvents.getOrDefault(identityId, 0));
+        }
+
+        @Override
+        public ProfileHandler.FolderDeletion moveFolder(String from, String to, Instant deadline) {
+            // One page of up to 1000 a call while pagesPerCall allows, as deleteFolder.
+            var left = folderObjects.getOrDefault(from, 0);
+            var moved = 0;
+            for (var page = 0; page < pagesPerCall && left > 0; page++) {
+                var n = Math.min(1000, left);
+                left -= n;
+                moved += n;
+            }
+            folderObjects.put(from, left);
+            folderObjects.merge(to, moved, Integer::sum);
+            if (moved > 0) {
+                foldersWithData.add(to);
+            }
+            if (left == 0) {
+                foldersWithData.remove(from);
+            }
+            return new ProfileHandler.FolderDeletion(moved, left == 0);
+        }
+
+        @Override
+        public int moveFeedback(String from, String to) {
+            var messages = feedback.remove(from);
+            if (messages == null) {
+                return 0;
+            }
+            feedback.computeIfAbsent(to, k -> new ArrayList<>()).addAll(messages);
+            return messages.size();
+        }
+
+        @Override
+        public int moveRecognition(String from, String to, long labeledAt) {
+            var labels = recognition.remove(from);
+            if (labels == null) {
+                return 0;
+            }
+            recognition.merge(to, labels, Integer::sum);
+            relabeledAt = labeledAt;
+            return labels;
+        }
     };
+
+    /** Identity -> how many event records its folder holds. */
+    private final Map<String, Integer> folderEvents = new HashMap<>();
+    /** The time moved recognition labels were given. */
+    private long relabeledAt;
 
     /** Identity -> how many objects its folder holds. */
     private final Map<String, Integer> folderObjects = new HashMap<>();
@@ -1436,6 +1488,142 @@ class ProfileTest {
     @Test
     void anOtherFailureNamesItsType() {
         assertEquals("IllegalStateException", Aws.cause(new IllegalStateException("x")));
+    }
+
+    /** home (julio@gmail.com) owns profile_1 with 2500 objects, 40 events, Feedback and labels; work owns profile_2. */
+    private String homeWithDataJoiningWork() {
+        ownData("home", "julio@gmail.com", "us-east-1:0a1b2c3d-0000-4000-8000-000000000001");
+        folderObjects.put("us-east-1:0a1b2c3d-0000-4000-8000-000000000001", 2500);
+        folderEvents.put("us-east-1:0a1b2c3d-0000-4000-8000-000000000001", 40);
+        feedback.put("us-east-1:0a1b2c3d-0000-4000-8000-000000000001", new ArrayList<>(List.of("julio@gmail.com")));
+        recognition.put("profile_1", 3);
+        googleIdentities.put("tok-work", "us-east-1:work");
+        return linkCode("work", "julio@nu01.com");
+    }
+
+    private static final String HOME_FOLDER = "us-east-1:0a1b2c3d-0000-4000-8000-000000000001";
+
+    private com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPResponse link(
+            String sub, String email, String code, String data) {
+        var event = call("POST /api/auth/profile/link", sub, email, code);
+        event.setQueryStringParameters(Map.of("data", data));
+        return profiles.handleRequest(event, null);
+    }
+
+    @Test
+    void aLinkRefusedForTheAccountsOwnDataSaysHowManyEvents() {
+        var code = homeWithDataJoiningWork();
+
+        var response = link("home", "julio@gmail.com", code);
+
+        assertEquals(409, response.getStatusCode());
+        assertEquals("{\"error\":\"this account already has cloud data of its own\",\"reason\":\"ownData\","
+                + "\"events\":40,\"more\":false}", response.getBody());
+        // The code still works, for the choice.
+        assertEquals(1, codes.size());
+        assertEquals("profile_1", profileOf("home").id());
+    }
+
+    @Test
+    void mergingMovesTheAccountsDataIntoTheProfileItJoins() {
+        var code = homeWithDataJoiningWork();
+
+        var response = link("home", "julio@gmail.com", code, "merge");
+
+        assertEquals(200, response.getStatusCode(), response.getBody());
+        assertEquals("profile_2", profileOf("home").id());
+        assertTrue(response.getBody().contains("\"accounts\":[{\"email\":\"julio@nu01.com\",\"owner\":true"));
+        // The sum: home's objects, Feedback and labels are work's now.
+        assertEquals(0, folderObjects.get(HOME_FOLDER));
+        assertEquals(2500, folderObjects.get("us-east-1:work"));
+        assertEquals(List.of("julio@gmail.com"), feedback.get("us-east-1:work"));
+        assertEquals(3, recognition.get("profile_2"));
+        assertFalse(recognition.containsKey("profile_1"));
+        assertEquals(NOW.toEpochMilli(), relabeledAt);
+        // home's own profile, identity and codes are gone; nobody signed out.
+        assertNull(store.profile("profile_1"));
+        assertEquals(List.of(HOME_FOLDER), deletedIdentities);
+        assertTrue(codes.isEmpty());
+        assertTrue(signInsEnded.isEmpty());
+    }
+
+    @Test
+    void pruningDeletesTheAccountsDataBeforeItJoins() {
+        var code = homeWithDataJoiningWork();
+
+        var response = link("home", "julio@gmail.com", code, "prune");
+
+        assertEquals(200, response.getStatusCode(), response.getBody());
+        assertEquals("profile_2", profileOf("home").id());
+        assertEquals(0, folderObjects.get(HOME_FOLDER));
+        assertFalse(folderObjects.containsKey("us-east-1:work"));
+        assertTrue(feedback.get(HOME_FOLDER).isEmpty());
+        assertFalse(feedback.containsKey("us-east-1:work"));
+        assertFalse(recognition.containsKey("profile_1"));
+        assertFalse(recognition.containsKey("profile_2"));
+        assertNull(store.profile("profile_1"));
+        assertEquals(List.of(HOME_FOLDER), deletedIdentities);
+    }
+
+    @Test
+    void aBigMergeCarriesOnInTheNextRequests() {
+        var code = homeWithDataJoiningWork();
+        pagesPerCall = 1;
+
+        var first = link("home", "julio@gmail.com", code, "merge");
+
+        assertEquals(202, first.getStatusCode());
+        assertEquals("{\"joining\":\"profile_2\",\"data\":\"merge\",\"objects\":1000,\"complete\":false}",
+                first.getBody());
+        // Still in its own profile, which says so, and nobody can join it.
+        assertEquals("profile_1", profileOf("home").id());
+        assertTrue(listing("home", "julio@gmail.com")
+                .contains("\"joining\":{\"profile\":\"profile_2\",\"data\":\"merge\"}"));
+        rbacr.put("julio@gmail.com", Set.of("free"));
+        assertEquals(409, profiles.handleRequest(call("POST /api/auth/profile/link-code", "home",
+                "julio@gmail.com", null), null).getStatusCode());
+        // The code is used up: the next requests carry on without it, whatever data says.
+        assertTrue(codes.isEmpty());
+        assertEquals(202, link("home", "julio@gmail.com", "", "prune").getStatusCode());
+        var last = link("home", "julio@gmail.com", "");
+
+        assertEquals(200, last.getStatusCode(), last.getBody());
+        assertEquals("profile_2", profileOf("home").id());
+        assertEquals(2500, folderObjects.get("us-east-1:work"));
+        assertFalse(listing("home", "julio@gmail.com").contains("joining"));
+    }
+
+    @Test
+    void aJoinWhoseProfileWentEndsAndKeepsWhatsLeft() {
+        var code = homeWithDataJoiningWork();
+        pagesPerCall = 1;
+        assertEquals(202, link("home", "julio@gmail.com", code, "prune").getStatusCode());
+        store.delete("profile_2");
+
+        var response = link("home", "julio@gmail.com", "");
+
+        assertEquals(404, response.getStatusCode());
+        assertEquals("profile_1", profileOf("home").id());
+        assertNull(store.joining("profile_1"));
+        assertEquals(1500, folderObjects.get(HOME_FOLDER));
+    }
+
+    @Test
+    void aLinkSaysOnlyMergeOrPrune() {
+        var code = homeWithDataJoiningWork();
+
+        assertEquals(400, link("home", "julio@gmail.com", code, "everything").getStatusCode());
+        assertEquals(1, codes.size());
+    }
+
+    @Test
+    void anAccountWithoutDataOfItsOwnJoinsWhateverDataSays() {
+        googleIdentities.put("tok-work", "us-east-1:work");
+        var code = linkCode("work", "julio@nu01.com");
+
+        assertEquals(200, link("home", "julio@gmail.com", code, "prune").getStatusCode());
+        assertEquals(profileOf("work").id(), profileOf("home").id());
+        assertTrue(deletedIdentities.isEmpty());
     }
 
     /** {@code sub} signs in, and its profile has an identity whose folder holds data. */

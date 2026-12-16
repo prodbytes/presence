@@ -385,8 +385,11 @@ Signing in unlocks the navigation; there's no separate sign-in screen:
   account without access) opens **Linked accounts**, where a member makes
   a one-time code and another of their accounts (Google or Apple) enters it. That
   account then shares the profile's folder and membership
-  (`presence_user`), never the owner's Admin or root roles. See
-  [Profiles](profiles.md). On iOS the app now
+  (`presence_user`), never the owner's Admin or root roles. An account
+  with captures of its own in the cloud is asked first, with how many
+  events it has, whether to **Merge** them into the profile (the sum of
+  both) or **Prune** them (deleted, there and on the device). See
+  [Profiles](profiles.md#merging-or-pruning). On iOS the app now
   also passes the web client as `serverClientId`, so, as on Android and
   web, the ID token is issued for the web client.
 - `AuthService` is the interface (`GoogleAuthService` in the app, Google

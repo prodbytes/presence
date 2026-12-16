@@ -618,6 +618,24 @@ class _PresenceAppState extends State<PresenceApp> {
     return result;
   }
 
+  /// The signed-in account joined profile [to] from [from] with its own
+  /// cloud data as [data] (Linked accounts): [from]'s folder moved into
+  /// [to]'s, so this device's events of [from] become [to]'s
+  /// (`Persistence.moveProfile`), or it was deleted, so they go too
+  /// (`Persistence.deleteProfile`). Runs before the roles are checked
+  /// again, so the claim of the new profile finds none of [from]'s left.
+  Future<void> _joinedProfile(String? from, String to, LinkData data) async {
+    if (from == null || from == to) return;
+    final changed = switch (data) {
+      LinkData.merge => await _persistence.moveProfile(from, to),
+      LinkData.prune => await _persistence.deleteProfile(from),
+    };
+    debugPrint(
+      'Presence: joined $to from $from (${data.name}); '
+      '$changed records of $from changed on this device',
+    );
+  }
+
   /// Shows or hides [deviceId]'s events here, and remembers it.
   void _showDevice(String deviceId, bool shown) {
     final hidden = {..._log.hiddenDevices};
@@ -959,6 +977,7 @@ class _PresenceAppState extends State<PresenceApp> {
         showDevice: _showDevice,
         deleteDevice: _deleteDevice,
         deleteAccount: _deleteAccount,
+        onJoined: _joinedProfile,
         screenOff: _screenOff,
       ),
     },

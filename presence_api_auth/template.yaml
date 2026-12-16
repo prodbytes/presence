@@ -909,17 +909,21 @@ Resources:
                 - dynamodb:DeleteItem
                 - dynamodb:Scan
               Resource: !GetAtt StreamKeysTable.Arn
-            # A deleted profile's cloud recognition labels and model.
+            # A deleted profile's cloud recognition labels and model; a
+            # merged one's labels moved to the profile it joined (PutItem).
             - Effect: Allow
               Action:
                 - dynamodb:Query
+                - dynamodb:PutItem
                 - dynamodb:DeleteItem
               Resource: !GetAtt RecognitionTable.Arn
-            # A deleted account's Feedback and Help messages ("none" when
-            # the table isn't set).
+            # A deleted account's Feedback and Help messages, or a merged
+            # one's moved to the profile it joined ("none" when the table
+            # isn't set).
             - Effect: Allow
               Action:
                 - dynamodb:Query
+                - dynamodb:PutItem
                 - dynamodb:DeleteItem
               Resource: !Sub
                 - "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Table}"
@@ -948,6 +952,18 @@ Resources:
             # caller's own profile (ProfileBackend.IDENTITY_ID).
             - Effect: Allow
               Action: s3:DeleteObject
+              Resource: !Sub
+                - "arn:${AWS::Partition}:s3:::${Bucket}/*"
+                - Bucket: !If [HasUserDataBucket, !Ref UserDataBucket, none]
+            # Moves a merged profile's folder into the one it joins
+            # (CopyObject reads the source and writes the copy; HeadObject
+            # sees what the target keeps). Any key, as above: the function
+            # copies only from the caller's own profile's folder into the
+            # folder of the profile its link code named.
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
               Resource: !Sub
                 - "arn:${AWS::Partition}:s3:::${Bucket}/*"
                 - Bucket: !If [HasUserDataBucket, !Ref UserDataBucket, none]

@@ -35,7 +35,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProfileBackendTest {
 
@@ -203,15 +205,38 @@ class ProfileBackendTest {
         /** When set, DeleteObjects reports this error code for every key. */
         String refuses;
 
+        /** CopyObject's destinations, in the order they were written. */
+        final List<String> copies = new ArrayList<>();
+
         @Override
-        public ListObjectsV2Response listObjectsV2(ListObjectsV2Request request) {
+        public synchronized software.amazon.awssdk.services.s3.model.CopyObjectResponse copyObject(
+                software.amazon.awssdk.services.s3.model.CopyObjectRequest request) {
+            if (!keys.contains(request.sourceKey())) {
+                throw software.amazon.awssdk.services.s3.model.NoSuchKeyException.builder().statusCode(404).build();
+            }
+            copies.add(request.destinationKey());
+            keys.add(request.destinationKey());
+            return software.amazon.awssdk.services.s3.model.CopyObjectResponse.builder().build();
+        }
+
+        @Override
+        public synchronized software.amazon.awssdk.services.s3.model.HeadObjectResponse headObject(
+                software.amazon.awssdk.services.s3.model.HeadObjectRequest request) {
+            if (!keys.contains(request.key())) {
+                throw software.amazon.awssdk.services.s3.model.NoSuchKeyException.builder().statusCode(404).build();
+            }
+            return software.amazon.awssdk.services.s3.model.HeadObjectResponse.builder().build();
+        }
+
+        @Override
+        public synchronized ListObjectsV2Response listObjectsV2(ListObjectsV2Request request) {
             var page = keys.stream().filter(k -> k.startsWith(request.prefix())).limit(request.maxKeys())
                     .map(k -> S3Object.builder().key(k).build()).toList();
             return ListObjectsV2Response.builder().contents(page).keyCount(page.size()).build();
         }
 
         @Override
-        public DeleteObjectsResponse deleteObjects(DeleteObjectsRequest request) {
+        public synchronized DeleteObjectsResponse deleteObjects(DeleteObjectsRequest request) {
             var objects = request.delete().objects();
             if (refuses != null) {
                 return DeleteObjectsResponse.builder().errors(objects.stream()
@@ -347,6 +372,22 @@ class ProfileBackendTest {
         }
 
         @Override
+        public software.amazon.awssdk.services.dynamodb.model.PutItemResponse putItem(
+                software.amazon.awssdk.services.dynamodb.model.PutItemRequest request) {
+            var table = tables.computeIfAbsent(request.tableName(), t -> new ArrayList<>());
+            var item = request.item();
+            // Feedback's key is (conversation, sentAt); recognition's (profile, item).
+            var key = item.containsKey("sentAt") ? List.of("conversation", "sentAt") : List.of("profile", "item");
+            var same = table.stream().filter(i -> key.stream().allMatch(k -> item.get(k).equals(i.get(k)))).toList();
+            if (!same.isEmpty() && request.conditionExpression() != null) {
+                throw software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException.builder().build();
+            }
+            table.removeAll(same);
+            table.add(new java.util.HashMap<>(item));
+            return software.amazon.awssdk.services.dynamodb.model.PutItemResponse.builder().build();
+        }
+
+        @Override
         public DeleteItemResponse deleteItem(DeleteItemRequest request) {
             tables.getOrDefault(request.tableName(), new ArrayList<>()).removeIf(i -> request.key().entrySet().stream()
                     .allMatch(e -> e.getValue().equals(i.get(e.getKey()))));
@@ -361,6 +402,128 @@ class ProfileBackendTest {
         @Override
         public void close() {
         }
+    }
+
+    private static final String TARGET = "us-east-1:0a1b2c3d-0000-4000-8000-00000000beef";
+
+    @Test
+    void movingAFolderCopiesItsObjectsIntoTheOtherThenDeletesThem() {
+        var s3 = new S3();
+        for (var i = 0; i < 250; i++) {
+            s3.keys.add(IDENTITY + "/events/year=2026/day=300/" + i + ".json");
+        }
+        s3.keys.add(IDENTITY + "/media/clip.mp4");
+        s3.keys.add(IDENTITY + "/devices/calm_quiet_otter/settings.json");
+        s3.keys.add(IDENTITY + "/devices/huge_wavy_darter/settings.json");
+        s3.keys.add(IDENTITY + "/encryption.json");
+        s3.keys.add(IDENTITY + "/ingest/calm_quiet_otter/chunk.ingest.json");
+        s3.keys.add(TARGET + "/encryption.json");
+        s3.keys.add(TARGET + "/devices/calm_quiet_otter/settings.json");
+        s3.keys.add("us-east-1:0a1b2c3d-0000-4000-8000-00000000ffff/events/1.json");
+        var folders = new ProfileBackend(null, cognito, s3, "codes", "pool", DEV, "bucket");
+
+        var result = folders.moveFolder(IDENTITY, TARGET, java.time.Instant.MAX);
+
+        assertEquals(new ProfileHandler.FolderDeletion(255, true), result);
+        assertTrue(s3.keys.stream().noneMatch(k -> k.startsWith(IDENTITY + "/")));
+        assertTrue(s3.keys.contains(TARGET + "/events/year=2026/day=300/249.json"));
+        assertTrue(s3.keys.contains(TARGET + "/media/clip.mp4"));
+        assertTrue(s3.keys.contains(TARGET + "/devices/huge_wavy_darter/settings.json"));
+        // The target's own settings and marker stay; a streamer's chunk isn't moved.
+        assertFalse(s3.copies.contains(TARGET + "/devices/calm_quiet_otter/settings.json"));
+        assertFalse(s3.copies.contains(TARGET + "/encryption.json"));
+        assertFalse(s3.keys.contains(TARGET + "/ingest/calm_quiet_otter/chunk.ingest.json"));
+        assertEquals(252, s3.copies.size());
+        assertTrue(s3.keys.contains("us-east-1:0a1b2c3d-0000-4000-8000-00000000ffff/events/1.json"));
+        // Again: nothing left, done.
+        assertEquals(new ProfileHandler.FolderDeletion(0, true),
+                folders.moveFolder(IDENTITY, TARGET, java.time.Instant.MAX));
+    }
+
+    @Test
+    void theMarkerMovesFirstIntoAFolderWithoutOne() {
+        var s3 = new S3();
+        s3.keys.add(IDENTITY + "/encryption.json");
+        s3.keys.add(IDENTITY + "/events/1.json");
+        var folders = new ProfileBackend(null, cognito, s3, "codes", "pool", DEV, "bucket");
+
+        folders.moveFolder(IDENTITY, TARGET, java.time.Instant.MAX);
+
+        assertEquals(List.of(TARGET + "/encryption.json", TARGET + "/events/1.json"), s3.copies);
+    }
+
+    @Test
+    void aMoveStopsWhenItsTimeIsUp() {
+        var s3 = new S3();
+        for (var i = 0; i < 250; i++) {
+            s3.keys.add(IDENTITY + "/media/" + i + ".jpg");
+        }
+        var folders = new ProfileBackend(null, cognito, s3, "codes", "pool", DEV, "bucket");
+
+        var result = folders.moveFolder(IDENTITY, TARGET, java.time.Instant.EPOCH);
+
+        assertEquals(new ProfileHandler.FolderDeletion(ProfileBackend.MOVE_CHUNK, false), result);
+        assertEquals(150, s3.keys.stream().filter(k -> k.startsWith(IDENTITY + "/")).count());
+        assertEquals(100, s3.keys.stream().filter(k -> k.startsWith(TARGET + "/")).count());
+    }
+
+    @Test
+    void onlyAnIdentitysFolderMovesIntoAnothers() {
+        var s3 = new S3();
+        s3.keys.add(IDENTITY + "/a.json");
+        var folders = new ProfileBackend(null, cognito, s3, "codes", "pool", DEV, "bucket");
+        for (var prefix : new String[] {null, "", "us-east-1:", "../x", IDENTITY + "/x"}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> folders.moveFolder(IDENTITY, prefix, java.time.Instant.MAX), String.valueOf(prefix));
+            assertThrows(IllegalArgumentException.class,
+                    () -> folders.moveFolder(prefix, IDENTITY, java.time.Instant.MAX), String.valueOf(prefix));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> folders.moveFolder(IDENTITY, IDENTITY, java.time.Instant.MAX));
+        assertEquals(List.of(IDENTITY + "/a.json"), List.copyOf(s3.keys));
+    }
+
+    @Test
+    void eventsAreCountedUpToAMaximum() {
+        var s3 = new S3();
+        for (var i = 0; i < 30; i++) {
+            s3.keys.add(IDENTITY + "/events/year=2026/day=300/" + i + ".json");
+        }
+        s3.keys.add(IDENTITY + "/clips/year=2026/day=300/1.json");
+        s3.keys.add(IDENTITY + "/media/1.jpg");
+        var folders = new ProfileBackend(null, cognito, s3, "codes", "pool", DEV, "bucket");
+
+        assertEquals(30, folders.countEvents(IDENTITY, 10_000));
+        assertEquals(10, folders.countEvents(IDENTITY, 10));
+    }
+
+    @Test
+    void aMergedProfilesFeedbackAndLabelsMove() {
+        var dynamo = new Dynamo();
+        dynamo.put("feedback", Map.of("conversation", IDENTITY, "sentAt", "1", "email", "julio@gmail.com"));
+        dynamo.put("feedback", Map.of("conversation", IDENTITY, "sentAt", "2", "email", "julio@gmail.com"));
+        dynamo.put("feedback", Map.of("conversation", TARGET, "sentAt", "2", "email", "julio@nu01.com"));
+        dynamo.put("recognition", Map.of("profile", "savvy_plaice", "item", "model"));
+        dynamo.put("recognition", Map.of("profile", "savvy_plaice", "item", "label#1", "name", "Suerte"));
+        dynamo.put("recognition", Map.of("profile", "other_plaice", "item", "model"));
+        var records = new ProfileBackend(dynamo, cognito, null, "codes", "pool", DEV, "bucket");
+        records.recognitionTable = "recognition";
+        records.feedbackTable = "feedback";
+
+        // A message at a time the target has already stays where it is.
+        assertEquals(1, records.moveFeedback(IDENTITY, TARGET));
+        assertEquals(1, records.moveRecognition("savvy_plaice", "other_plaice", 1234L));
+
+        var feedback = dynamo.tables.get("feedback");
+        assertEquals(2, feedback.stream().filter(i -> i.get("conversation").s().equals(TARGET)).count());
+        assertEquals(1, feedback.stream().filter(i -> i.get("conversation").s().equals(IDENTITY)).count());
+        var recognition = dynamo.tables.get("recognition");
+        // The label, new to the profile; the merged profile's model is gone.
+        assertEquals(2, recognition.size());
+        var label = recognition.stream().filter(i -> i.get("item").s().equals("label#1")).findFirst().orElseThrow();
+        assertEquals("other_plaice", label.get("profile").s());
+        assertEquals("Suerte", label.get("name").s());
+        assertEquals("1234", label.get("labeledAt").n());
     }
 
     @Test
