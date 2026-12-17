@@ -489,9 +489,13 @@ jobs:
 
       # TestFlight: a *GA tag's .ipa (checked to be on main)
       # goes to App Store Connect when its API key is set; review and
-      # release stay manual there.
-      - if: steps.ios_signing.outputs.export_options != '' && github.event_name == 'push'
+      # release stay manual there. A failed upload (an expired Apple
+      # agreement, an outage) doesn't hold back the release: the job goes
+      # on, the .ipa is still attached, and the next step warns.
+      - id: app_store_upload
+        if: steps.ios_signing.outputs.export_options != '' && github.event_name == 'push'
         name: Upload to App Store Connect
+        continue-on-error: true
         env:
           API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
@@ -531,6 +535,14 @@ jobs:
             fi
           fi
           rm -f "$RUNNER_TEMP/altool.log"
+
+      - if: steps.app_store_upload.outcome == 'failure'
+        name: Warn that the App Store upload failed
+        run: |
+          msg="The upload to App Store Connect failed (see the step above): the release is still published with the .ipa. Fix the cause, then rerun this iOS job to upload it."
+          echo "::warning::$msg"
+          echo "> [!WARNING]" >> "$GITHUB_STEP_SUMMARY"
+          echo "> $msg" >> "$GITHUB_STEP_SUMMARY"
 
       # Never leave a key on the runner, even after a failure.
       - if: always() && (matrix.target == 'android' || matrix.target == 'ios')

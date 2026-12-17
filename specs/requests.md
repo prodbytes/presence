@@ -7805,3 +7805,14 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        recognition and Feedback tables.
      - Specs: [Profiles](profiles.md#merging-or-pruning),
        [Auth API](auth-api.md), [Sign-in](sign-in.md).
+529. **Release: a failed App Store upload no longer holds back the release.** (2026-12-17)
+     - Asked: yes to making the App Store upload non-blocking, after the
+       10 Dec GA release (`0.7.202612101804-GA`) went unpublished because
+       Apple's updated Program License Agreement was unsigned (App Store
+       Connect answered 403 `REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED`).
+     - Changed: the Release workflow's "Upload to App Store Connect" step
+       continues on error; a following step warns in the run and the
+       job's summary. The iOS job still succeeds and attaches the `.ipa`,
+       so the release job publishes. Rerunning the iOS job uploads it
+       once the cause is fixed.
+     - Specs: [Release](release.md).
