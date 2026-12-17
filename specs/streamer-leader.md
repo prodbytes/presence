@@ -213,8 +213,10 @@ Each camera section in Settings ([Blink](blink.md), [GoPro](gopro.md),
 [Reolink](reolink.md), [USB](usb-cameras.md)) has a streamer dropdown
 whose default, **Leader**, follows whichever streamer leads; its help
 says "Leader follows whichever streamer leads. Only the leading streamer
-fetches, so one picked here fetches while it leads." Blink's streamer
-list puts the leader first.
+fetches, so one picked here fetches while it leads." The streamer list
+(`BlinkSettings.streamersAmong`, the four sections') puts the leader
+first, and counts it a streamer whatever the event log says: one with no
+camera of its own has no events to say it runs Linux.
 
 ## Tests
 
@@ -307,7 +309,8 @@ list puts the leader first.
 - App (`stream_leader_test.dart`): the leader read from the answer (and
   none from a missing or malformed one); the device list labels it, with
   a tooltip that starts "The profile's leading streamer"; Blink's
-  streamers, the leader first.
+  streamers, the leader first, with no events of its own too (nor among
+  the devices listed), and not twice when its events say Linux.
 - **Not yet:** two real streamers on one profile and a real change of
   lead. Setup signed in with Google, and the lease it asks, has no test
   (it needs a Google sign-in). A term with the real Blink, GoPro, Reolink
