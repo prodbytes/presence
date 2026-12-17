@@ -45,12 +45,16 @@ type cameraPipelines struct {
 	mu      sync.Mutex
 	running map[string]context.CancelFunc
 	motion  map[string]*atomic.Bool
+	// names are the cameras' names now: one renamed where it's kept (Blink's
+	// app) names its next events so, its pipeline going on.
+	names map[string]*atomic.Pointer[string]
 }
 
 func newCameraPipelines(ctx context.Context, base *stream.Streamer, spool, kind, os string,
 	wg *sync.WaitGroup, cancel context.CancelCauseFunc, logf func(string, ...any)) *cameraPipelines {
 	return &cameraPipelines{base: base, spool: spool, kind: kind, os: os, ctx: ctx, wg: wg,
-		cancel: cancel, logf: logf, running: map[string]context.CancelFunc{}, motion: map[string]*atomic.Bool{}}
+		cancel: cancel, logf: logf, running: map[string]context.CancelFunc{}, motion: map[string]*atomic.Bool{},
+		names: map[string]*atomic.Pointer[string]{}}
 }
 
 func (p *cameraPipelines) deviceIDs() []string {
@@ -64,8 +68,9 @@ func (p *cameraPipelines) deviceIDs() []string {
 	return out
 }
 
-// set starts a pipeline for each camera that has none; with only, it also
-// stops those of the cameras not among them (removed).
+// set starts a pipeline for each camera that has none, and gives one that
+// has its camera's name now; with only, it also stops those of the cameras
+// not among them (removed).
 func (p *cameraPipelines) set(cameras []cameraRef, only bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -84,12 +89,16 @@ func (p *cameraPipelines) set(cameras []cameraRef, only bool) {
 				stop()
 				delete(p.running, id)
 				delete(p.motion, id)
+				delete(p.names, id)
 			}
 		}
 	}
 	for _, c := range cameras {
 		if p.running[c.DeviceID] != nil {
 			p.motion[c.DeviceID].Store(c.Motion)
+			if c.Name != "" {
+				p.names[c.DeviceID].Store(&c.Name)
+			}
 			continue
 		}
 		dir := filepath.Join(p.spool, c.DeviceID)
@@ -101,14 +110,23 @@ func (p *cameraPipelines) set(cameras []cameraRef, only bool) {
 		motion := &atomic.Bool{}
 		motion.Store(c.Motion)
 		p.motion[c.DeviceID] = motion
+		name := &atomic.Pointer[string]{}
+		name.Store(&c.Name)
+		p.names[c.DeviceID] = name
+		kind, system := p.kind, p.os
 		cam := &stream.Streamer{
 			Spool: dir, Store: b.Store, Searcher: b.Searcher, Cloud: b.Cloud,
 			Keyframes: b.Keyframes, Duration: b.Duration, Motion: b.Motion,
 			// The streamer's motion filter, while the camera wants it.
 			MotionMin: b.MotionMin, MotionFilter: motion.Load,
 			Key: b.Key, DeviceID: c.DeviceID, ProfileID: b.ProfileID, UserID: b.UserID,
-			// Its name is the events' camera name too, beside its device.
-			Camera:      records.Camera{ID: p.kind, Label: c.Name, OS: p.os, Name: c.Name},
+			// Its name is the events' camera name too, beside its device:
+			// the name it has now, for one renamed since.
+			Camera: records.Camera{ID: p.kind, Label: c.Name, OS: p.os, Name: c.Name},
+			CameraNow: func() records.Camera {
+				n := *name.Load()
+				return records.Camera{ID: kind, Label: n, OS: system, Name: n}
+			},
 			Location:    b.Location,
 			ObjectScore: b.ObjectScore, MaxSpool: b.MaxSpool, Logf: b.Logf,
 			// The camera records only on motion (or, filtered, what moves is

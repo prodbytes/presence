@@ -7835,3 +7835,20 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
      - Specs: [Blink cameras](blink.md#in-the-app), [GoPro](gopro.md),
        [Streamer leadership](streamer-leader.md), [Device
        deletion](device-deletion.md).
+531. **Blink: the cameras follow the account.** (2026-12-17)
+     - Asked: "make sure the streamer refreshes the list as the setup of
+       blink can change anytime."
+     - Found: the streamer learned Blink's cameras only at a login, and
+       a new one from its first clip. The Pi 4 still had October's
+       Garden, Inside and Porch; the account now has Feeder, Inside,
+       Outside and Porch.
+     - Changed: every fetch (2 minutes), the helper says the cameras
+       Blink lists and the streamer follows them: a new camera is a
+       device at once, a renamed one keeps its device under its new name
+       (its next events too, its pipeline going on:
+       `Streamer.CameraNow`), one Blink has left out for 15 minutes
+       leaves the list (its events stay; kept as gone, so it's its old
+       device again if it comes back), one removed in the app stays
+       removed. A clip's own camera name no longer renames a known
+       camera. Tried with the real account on the Pi 4.
+     - Specs: [Blink cameras](blink.md#on-the-streamer).
