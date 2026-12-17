@@ -187,7 +187,13 @@ folder, and removed at the end of the job, even after a failure.
   the same version again; App Store Connect then refuses it as a
   duplicate (`ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE` with that build
   number as `previousBundleVersion`), and the job takes that as done,
-  since the same build is already there. Any other upload error fails it.
+  since the same build is already there. Any other upload error (an
+  expired Apple agreement, `REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED`, an
+  outage) fails only that step: the job goes on, the release is still
+  published with the `.ipa`, and the run shows a warning (also in the
+  job's summary). Fix the cause, then rerun the iOS job (`gh run rerun
+  <run> --job <id>`) to upload it; the release job runs again with it and
+  replaces the assets (`--clobber`).
 - **Variables and secrets:**
 
   | Name | Kind | What |
