@@ -7852,3 +7852,19 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        removed. A clip's own camera name no longer renames a known
        camera. Tried with the real account on the Pi 4.
      - Specs: [Blink cameras](blink.md#on-the-streamer).
+532. **Deploy: the smoke test reads the whole page.** (2026-12-17)
+     - Asked: yes to cutting a GA release for the Blink fixes (#472,
+       #473), then "check that all is working".
+     - Found: `0.7.202612171840-GA` deployed and went live (the site,
+       `/health` and every other check answered right, by hand), but its
+       Deploy run failed: the smoke test's `curl … | grep -q "<title>…"`
+       said `/privacy` and `/tos` weren't the legal pages, 30 times, with
+       "curl: Failed writing body". `grep -q` stops at the title; when
+       the rest of the page comes later, `curl` can't write it, and
+       `pipefail` fails the check.
+     - Changed: `deploy.sh`'s page checks (`/`, `/privacy`, `/tos`,
+       `/delete-account`) go through `page_has`, whose `grep` reads the
+       whole page. Tried on Linux with a page sent in two pieces: the old
+       check failed (curl's exit 23), the new one passed, and still
+       failed for a missing title or an unreachable page.
+     - Specs: [Deploy](deploy.md).
