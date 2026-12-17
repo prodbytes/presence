@@ -615,16 +615,24 @@ aws cloudfront wait invalidation-completed --distribution-id "$distribution" --i
 
 # 6. Smoke test (retried: on a first deploy DNS and the edge take a moment)
 echo "==> checking https://$DOMAIN/"
+# page_has URL TEXT: the page at URL has TEXT. grep reads all of it: one
+# that stops at the first match (grep -q) closes the pipe while curl still
+# has the rest to write ("curl: Failed writing body"), and with pipefail a
+# page that's fine then fails the check, whenever it comes in more than one
+# piece.
+page_has() {
+  curl -fsS --max-time 20 "$1" | grep -F -- "$2" >/dev/null
+}
 check() {
   local live
   live="$(curl -fsS --max-time 20 "https://$DOMAIN/app/version.json?deploy=$BUILD_NUMBER" \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')" || return 1
   [[ "$live" == "$VERSION" ]] || { echo "    /app/version.json says $live, want $VERSION"; return 1; }
-  curl -fsS --max-time 20 "https://$DOMAIN/" | grep -q "location.replace('/app/'" || { echo "    / isn't the index page"; return 1; }
+  page_has "https://$DOMAIN/" "location.replace('/app/'" || { echo "    / isn't the index page"; return 1; }
   curl -fsS --max-time 20 -o /dev/null "https://$DOMAIN/app/" || { echo "    /app/ failed"; return 1; }
-  curl -fsS --max-time 20 "https://$DOMAIN/privacy" | grep -q "<title>Privacy Policy" || { echo "    /privacy isn't the privacy policy"; return 1; }
-  curl -fsS --max-time 20 "https://$DOMAIN/tos" | grep -q "<title>Terms of Service" || { echo "    /tos isn't the terms of service"; return 1; }
-  curl -fsS --max-time 20 "https://$DOMAIN/delete-account" | grep -q "<title>Delete your account" || { echo "    /delete-account isn't the account deletion page"; return 1; }
+  page_has "https://$DOMAIN/privacy" "<title>Privacy Policy" || { echo "    /privacy isn't the privacy policy"; return 1; }
+  page_has "https://$DOMAIN/tos" "<title>Terms of Service" || { echo "    /tos isn't the terms of service"; return 1; }
+  page_has "https://$DOMAIN/delete-account" "<title>Delete your account" || { echo "    /delete-account isn't the account deletion page"; return 1; }
   local auth
   auth="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$DOMAIN/api/auth/profile")"
   [[ "$auth" == 401 ]] || { echo "    /api/auth/profile without a token answered $auth, want 401"; return 1; }

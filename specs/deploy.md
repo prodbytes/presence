@@ -144,7 +144,11 @@ One CloudFront distribution serves the whole site, laid out like the local
   `"version"` (see [Health check](health-check.md)); and, once the APIs
   enforce the origin secret, the auth API's and the health check's own
   `execute-api` hosts must answer 403 ([Origin check](origin-check.md)).
-  It retries for up to 10 minutes.
+  It retries for up to 10 minutes. A page's text is looked for in the
+  whole page (`page_has`: `grep` without `-q`): one that stops at the
+  first match closes the pipe while `curl` still writes ("Failed writing
+  body"), and under `pipefail` a page that's fine then fails, whenever it
+  arrives in more than one piece.
 - **The origin secret** (`ORIGIN_SECRET`, or derived from `RBACR_TOKEN`
   and the stage) goes to `site.yaml` every deploy, and to the three API
   stacks only once the site already sends it (its `OriginVerified`
