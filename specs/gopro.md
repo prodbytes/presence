@@ -34,12 +34,13 @@ Settings' last section, after [Blink cameras](blink.md): **GoPro cameras**
 shared with [Reolink](reolink.md)), for a
 premium profile with cloud sync, not in DEV:
 
-- **Without a Linux streamer** in the profile (a device whose events say
-  `os: Linux`), it says to set one up first.
+- **Without a streamer** in the profile (its leader, or a device whose
+  events say `os: Linux`: [Blink's list](blink.md#in-the-app)), it says
+  to set one up first.
 - **The streamer** that fetches: as [Blink's](blink.md#in-the-app), a
   dropdown whose default is **Leader (<device>)**, the profile's
   [leading streamer](streamer-leader.md) at each refresh (a new leader
-  followed), then the profile's Linux devices, the leader first. Picking
+  followed), then the profile's streamers, the leader first. Picking
   one keeps it **for GoPro only** (`IntegrationsConfig`), used even when
   another leads; Leader again clears it; one no longer among the
   streamers gives way to the leader. Only the leading streamer fetches, so

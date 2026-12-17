@@ -56,8 +56,9 @@ app's `_deleteDevice`):
   `Reolink` (`cameraIntegrations`). Another one is no camera: nothing
   more is done. With none known (a device with no events here), every
   integration is looked in, and only a camera found is told about.
-- **Which streamer:** each of the profile's Linux devices
-  (`BlinkSettings.streamersOf`, the leader first) whose integration
+- **Which streamer:** each of the profile's streamers
+  (`BlinkSettings.streamersOf`: the leader first, then its other Linux
+  devices) whose integration
   status (`devices/<streamer>/<kind>-status.json`, read with
   `CloudSync.getDeviceFile`) lists the camera's device ID. Each one gets
   `{remove: <device ID>, requestedAt}` in `<kind>.json`, sealed with its

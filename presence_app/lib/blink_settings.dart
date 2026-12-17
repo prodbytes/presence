@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'auth/account_sheet.dart' show profileDeviceDetails;
+import 'auth/account_sheet.dart' show ProfileDevice, profileDeviceDetails;
 import 'cloud/cloud_sync.dart';
 import 'config.dart';
 import 'events.dart';
@@ -76,28 +76,35 @@ class BlinkSettings extends StatefulWidget {
   final DateTime Function()? now;
 
   /// The streamers that can fetch Blink's clips: the profile's Linux
-  /// devices (Blink cameras say "Blink", not Linux), the leading one first
-  /// ([DeviceSlots.leader]): only the leader fetches.
+  /// devices (Blink cameras say "Blink", not Linux) and its leader, the
+  /// leading one first ([DeviceSlots.leader]): only the leader fetches.
   static List<String> streamersOf(
     EventLog log,
     CloudSync sync,
     String profileId,
     String? thisDevice,
-  ) => leaderFirst([
-    for (final d in profileDeviceDetails(
+  ) => streamersAmong(
+    profileDeviceDetails(
       log.events,
       profileId: profileId,
       thisDevice: thisDevice,
       listed: sync.deviceSlots?.devices ?? const [],
-    ))
-      if (d.os == 'Linux') d.id,
-  ], sync.deviceSlots?.leader);
+    ),
+    sync.deviceSlots?.leader,
+  );
 
-  /// [streamers] with [leader] first, when it's one of them.
-  static List<String> leaderFirst(List<String> streamers, String? leader) => [
-    if (leader != null && streamers.contains(leader)) leader,
-    for (final s in streamers)
-      if (s != leader) s,
+  /// The streamers among [devices]: those whose events say Linux, and the
+  /// [leader] whatever they say, first. Only a streamer leads (the auth
+  /// API's `streamLeader`), and one with no camera of its own, which only
+  /// collects from the others', has no events to say what it runs on (nor
+  /// has one whose events are older than the history kept).
+  static List<String> streamersAmong(
+    Iterable<ProfileDevice> devices,
+    String? leader,
+  ) => [
+    ?leader,
+    for (final d in devices)
+      if (d.os == 'Linux' && d.id != leader) d.id,
   ];
 
   @override

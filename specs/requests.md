@@ -7816,3 +7816,22 @@ Also fixed along the way: relaxed the Dart SDK constraint from `^3.13.4` to
        so the release job publishes. Rerunning the iOS job uploads it
        once the cause is fixed.
      - Specs: [Release](release.md).
+530. **Blink: the leader is a streamer with no events of its own.** (2026-12-17)
+     - Asked: "I am currently unable to connect my Blink camera, how
+       should I do it?"
+     - Found: Blink was connected all along, on the Pi 4, which leads and
+       fetched with its saved login (three cameras; the last clip on 15
+       Dec: Blink has listed none since, its Alarm system, that
+       camera's, disarmed). The app couldn't show it: the camera sections took a
+       profile's streamers from the devices whose events say `os: Linux`,
+       and the Pi 4, with no camera since October, has no event in the 14
+       days the app keeps. So Settings › Blink cameras showed cam1 as
+       "Leader (none yet…)", not connected, and sent the login to cam1's
+       folder, which cam1, not leading, never reads.
+     - Changed: the leader is one of the profile's streamers whatever the
+       event log says (`BlinkSettings.streamersAmong`), first in the
+       list, for the Blink, GoPro, Reolink and USB sections and for
+       telling a streamer a camera's device was deleted.
+     - Specs: [Blink cameras](blink.md#in-the-app), [GoPro](gopro.md),
+       [Streamer leadership](streamer-leader.md), [Device
+       deletion](device-deletion.md).

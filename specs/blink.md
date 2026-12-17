@@ -15,21 +15,28 @@ Settings' last section, **Blink cameras** (`BlinkSettings`,
 [blink_settings.dart](../presence_app/lib/blink_settings.dart)), for a
 premium profile with cloud sync, not in DEV:
 
-- **Without a Linux streamer** in the profile (a device whose events say
-  `os: Linux`), it says to set one up first (Profile › Stream from a
-  Raspberry Pi).
+- **The profile's streamers** (`BlinkSettings.streamersAmong`) are its
+  [leading streamer](streamer-leader.md) (the auth API's `streamLeader`:
+  only a streamer leads) and the devices whose events say `os: Linux`.
+  The leader counts **with no events of its own** too: a streamer with no
+  camera only collects, and records nothing that says what it runs on
+  (and events older than the history kept leave the device). So the
+  login goes to the leader, not to a streamer that doesn't lead and
+  never answers.
+- **Without a streamer** in the profile, it says to set one up first
+  (Profile › Stream from a Raspberry Pi).
 - **The streamer** that fetches (`StreamerPicker`,
   [streamer_picker.dart](../presence_app/lib/streamer_picker.dart)): a
   dropdown whose first entry, the default, is **Leader (<device>)**: the
   profile's [leading streamer](streamer-leader.md) (`DeviceSlots.leader`),
   whichever it is at each refresh, so a new leader is followed (its status
-  read, the requests sent to it). With no leader known yet, or one that
-  isn't among the profile's Linux devices, it's the first of them,
-  "Leader (none yet; <device> for now)". Then the profile's Linux devices,
-  the leader first: picking one keeps it **for Blink only**
+  read, the requests sent to it). With no leader known yet, it's the
+  first of the profile's streamers, "Leader (none yet; <device> for
+  now)". Then the profile's streamers, the leader first: picking one
+  keeps it **for Blink only**
   (`IntegrationsConfig`, [Configuration](configuration.md)), and that
   streamer is used even when another leads; picking Leader again clears
-  it. A picked streamer no longer among the profile's Linux devices gives
+  it. A picked streamer no longer among the profile's streamers gives
   way to the leader, its pick kept (the list fills as events load, so a
   streamer missing for a moment isn't forgotten). **Only the leader
   fetches**: the request goes to the streamer shown alone, and it fetches
