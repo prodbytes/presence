@@ -19,8 +19,10 @@ there (blinkpy's log goes to stderr). The password never goes to a file.
       Downloads the clips made since EPOCH (seconds), not deleted, of the
       cameras not in IDS (camera ids, comma-separated: the ones removed in
       the app), each to DIR/<camera id>/rec-blink-<UTC start>.mp4 (kept
-      if it's there), one {"clip": {"camera", "name", "file", "start"}}
-      line each, then {"state": "ok", "latest": EPOCH}.
+      if it's there). Prints first {"cameras": [{"id", "name", "network"}]},
+      the cameras Blink lists now (the account's setup can change at any
+      time: the streamer follows it), then one {"clip": {"camera", "name",
+      "file", "start"}} line each, then {"state": "ok", "latest": EPOCH}.
 
 Exit status 0, 2 for a login Blink refused (the token's no good: log in
 again), 1 for anything else.
@@ -120,6 +122,8 @@ async def fetch(args):
     from aiohttp import ClientSession
     async with ClientSession() as session:
         blink = await open_blink(session, args.token)
+        # The cameras as they are now: new, renamed or gone ones.
+        say(cameras=cameras_of(blink))
         ids = {}
         for name, camera in blink.cameras.items():
             ids[name.lower()] = str(getattr(camera, "camera_id", "") or name)

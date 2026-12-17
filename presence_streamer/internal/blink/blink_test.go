@@ -79,8 +79,9 @@ func (m *memStore) status(t *testing.T) Status {
 }
 
 // fakeHelper is presence-blink.py as a shell script: login asks for a PIN
-// (and checks it's 123456), fetch hands out two clips of two cameras, or
-// exits 2 when told the token's refused.
+// (and checks it's 123456), fetch says the cameras Blink lists (the
+// "cameras" file's line, when there's one) and hands out two clips of two
+// cameras, or exits 2 when told the token's refused.
 const fakeHelper = `#!/bin/sh
 cmd=$1; shift
 case "$cmd" in
@@ -96,6 +97,7 @@ login)
 fetch)
   [ -f "$REFUSE" ] && { echo '{"state":"error","error":"refused"}'; exit 2; }
   echo "$*" > "$(dirname "$REFUSE")/fetch-args"
+  [ -f "$(dirname "$REFUSE")/cameras" ] && cat "$(dirname "$REFUSE")/cameras"
   out=$6
   mkdir -p "$out/11" "$out/33"
   # As the helper: a clip downloaded already is skipped.
@@ -143,7 +145,8 @@ func newBlink(t *testing.T) (*Blink, *memStore, *[]string, *[]Camera) {
 			return os.Remove(file)
 		},
 		Poll: 10 * time.Millisecond, Every: time.Hour, Backfill: 24 * time.Hour, PINWait: 5 * time.Second,
-		Logf: t.Logf,
+		GoneAfter: 15 * time.Minute,
+		Logf:      t.Logf,
 	}
 	b.load()
 	return b, store, &clips, &registered
@@ -419,5 +422,128 @@ func TestRemovingAnUnknownCameraIsAnswered(t *testing.T) {
 	s := store.status(t)
 	if s.State != StateOff || s.RequestedAt != 7 || len(s.Cameras) != 1 || *registered != nil {
 		t.Fatalf("status %+v, registered %+v", s, *registered)
+	}
+}
+
+// lists sets the cameras Blink lists at the next fetches ("id name" each).
+func lists(t *testing.T, b *Blink, cameras ...string) {
+	list := []Listed{}
+	for _, c := range cameras {
+		id, name, _ := strings.Cut(c, " ")
+		list = append(list, Listed{ID: id, Name: name})
+	}
+	line, _ := json.Marshal(map[string]any{"cameras": list})
+	if err := os.WriteFile(filepath.Join(b.Dir, "cameras"), append(line, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// names are the status's cameras, "name device" each.
+func names(s Status) string {
+	var out []string
+	for _, c := range s.Cameras {
+		out = append(out, c.Name+" "+c.DeviceID)
+	}
+	return strings.Join(out, ", ")
+}
+
+// The Blink account's setup can change at any time: every fetch brings the
+// cameras Blink lists now. A new one becomes a device with no clip yet, a
+// renamed one keeps its device under its new name, one deleted there
+// leaves the cameras (its device kept, should it come back), and one
+// removed in the app stays removed.
+func TestTheCamerasFollowTheBlinkAccount(t *testing.T) {
+	b, store, _, registered := newBlink(t)
+	ctx := context.Background()
+	b.Every = time.Millisecond
+	var logs []string
+	b.Logf = func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }
+	clock := time.Date(2026, 10, 14, 13, 0, 0, 0, time.UTC)
+	b.Now = func() time.Time { return clock }
+	os.WriteFile(b.TokenPath(), []byte("{}"), 0o600)
+	b.camera("11", "Porch")  // blink_camera_1
+	b.camera("22", "Garden") // blink_camera_2
+	b.state.Removed["55"] = Camera{ID: "55", Name: "Attic", DeviceID: "blink_camera_0"}
+
+	// Porch renamed, Garden deleted, Shed and Feeder new, Attic still there.
+	lists(t, b, "11 Front door", "33 Shed", "44 Feeder", "55 Attic")
+	b.step(ctx)
+	s := store.status(t)
+	if got := names(s); s.State != StateConnected ||
+		got != "Feeder blink_camera_4, Front door blink_camera_1, Garden blink_camera_2, Shed blink_camera_3" {
+		t.Fatalf("status %+v: %s", s, got)
+	}
+	if len(*registered) != 4 {
+		t.Fatalf("registered %+v", *registered)
+	}
+
+	// Left out for a moment only (Shed): it stays, and its time starts
+	// again the next time it's missing.
+	clock = clock.Add(10 * time.Minute)
+	lists(t, b, "11 Front door", "44 Feeder")
+	b.step(ctx)
+	clock = clock.Add(4 * time.Minute)
+	lists(t, b, "11 Front door", "33 Shed", "44 Feeder")
+	b.step(ctx)
+	if got := names(store.status(t)); !strings.Contains(got, "Shed blink_camera_3") || !strings.Contains(got, "Garden") {
+		t.Fatalf("cameras %s", got)
+	}
+
+	// Garden's been out of the list for 15 minutes: gone, its device kept.
+	clock = clock.Add(time.Minute)
+	lists(t, b, "11 Front door", "44 Feeder")
+	b.step(ctx)
+	if got := names(store.status(t)); got != "Feeder blink_camera_4, Front door blink_camera_1, Shed blink_camera_3" {
+		t.Fatalf("cameras %s", got)
+	}
+	if len(*registered) != 3 {
+		t.Fatalf("registered %+v", *registered)
+	}
+	// Remembered across a restart.
+	again := &Blink{Dir: b.Dir}
+	again.load()
+	if c := again.state.Gone["22"]; c.DeviceID != "blink_camera_2" || again.state.Cameras["11"].Name != "Front door" {
+		t.Fatalf("saved %+v", again.state)
+	}
+
+	// Back in the account (under another name): its old device again.
+	clock = clock.Add(time.Hour)
+	lists(t, b, "11 Front door", "22 Garden gate", "33 Shed", "44 Feeder")
+	b.step(ctx)
+	if got := names(store.status(t)); got != "Feeder blink_camera_4, Front door blink_camera_1, Garden gate blink_camera_2, Shed blink_camera_3" {
+		t.Fatalf("cameras %s", got)
+	}
+	if len(*registered) != 4 || len(b.state.Gone) != 0 {
+		t.Fatalf("registered %+v, gone %+v", *registered, b.state.Gone)
+	}
+	if _, listed := b.state.Cameras["55"]; listed {
+		t.Fatal("the camera removed in the app is back")
+	}
+	said := strings.Join(logs, "\n")
+	for _, want := range []string{
+		`camera "Porch" (blink_camera_1) is now "Front door"`,
+		`camera "Feeder" is device blink_camera_4`,
+		`camera "Garden" (blink_camera_2) is no longer in the Blink account`,
+		`camera "Garden gate" is back in the Blink account, as device blink_camera_2 again`,
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("not said: %s\n%s", want, said)
+		}
+	}
+}
+
+// A helper that doesn't say the cameras (an older one, or a fetch that
+// failed before it could) changes none.
+func TestNoCamerasListKeepsTheCameras(t *testing.T) {
+	b, store, _, _ := newBlink(t)
+	b.Every, b.GoneAfter = time.Millisecond, 0
+	os.WriteFile(b.TokenPath(), []byte("{}"), 0o600)
+	b.camera("22", "Garden")
+	for i := 0; i < 2; i++ {
+		b.step(context.Background())
+		time.Sleep(2 * time.Millisecond)
+	}
+	if got := names(store.status(t)); !strings.Contains(got, "Garden blink_camera_1") || len(b.state.Gone) != 0 {
+		t.Fatalf("cameras %s, gone %+v", got, b.state.Gone)
 	}
 }

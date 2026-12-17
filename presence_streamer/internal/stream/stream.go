@@ -87,6 +87,10 @@ type Streamer struct {
 	ProfileID string
 	UserID    func() string
 	Camera    records.Camera
+	// CameraNow, when set, is the camera the next records name, instead of
+	// Camera: one whose name can change while its pipeline runs (a Blink
+	// camera renamed in Blink's app).
+	CameraNow func() records.Camera
 	Location  *records.Location
 	// ObjectScore is the least score an object tag needs (the app's 0.6).
 	ObjectScore float64
@@ -252,7 +256,7 @@ func (s *Streamer) Process(ctx context.Context, chunk string) error {
 		// the chunk, is what it's called for.
 		if !p.Job {
 			event, clip := records.ClipOf(records.Chunk{Start: start, Duration: length, StoredAt: time.Now()},
-				p.EventID, p.ClipID, s.Camera, s.DeviceID, s.UserID(), s.ProfileID, s.Location)
+				p.EventID, p.ClipID, s.camera(), s.DeviceID, s.UserID(), s.ProfileID, s.Location)
 			job := records.Job{V: 1, Event: event, Clip: clip, KeepAll: s.KeepAll}
 			if err := s.putJSON(ctx, chunk+".job.json", records.JobKey(s.DeviceID, p.ClipID), job); err != nil {
 				return fmt.Errorf("uploading %s's job: %w", name, err)
@@ -370,7 +374,7 @@ func (s *Streamer) Process(ctx context.Context, chunk string) error {
 	}
 	sort.Slice(tags, func(i, j int) bool { return tags[i].Label < tags[j].Label })
 	event, clip := records.ClipOf(records.Chunk{Start: start, Duration: length, Tags: tags, StoredAt: time.Now()},
-		p.EventID, p.ClipID, s.Camera, s.DeviceID, s.UserID(), s.ProfileID, s.Location)
+		p.EventID, p.ClipID, s.camera(), s.DeviceID, s.UserID(), s.ProfileID, s.Location)
 
 	if !p.Clip {
 		if err := s.putJSON(ctx, chunk+".clip.json", records.ClipKey(clip), clip); err != nil {
@@ -530,4 +534,12 @@ func (s *Streamer) Run(ctx context.Context, finished func() []string, fatal func
 		case <-time.After(wait):
 		}
 	}
+}
+
+// camera is the camera the next records name ([Streamer.CameraNow]).
+func (s *Streamer) camera() records.Camera {
+	if s.CameraNow != nil {
+		return s.CameraNow()
+	}
+	return s.Camera
 }

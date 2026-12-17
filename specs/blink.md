@@ -109,6 +109,29 @@ recording going on all along):
   devices, at once when a camera is new (`Session.Register`). With a Google
   sign-in instead of a stream key they don't (they still show in the
   device list from their events).
+- **The cameras follow the Blink account**, whose setup can change at any
+  time (a camera added, renamed, moved to another system or deleted in
+  Blink's app). Every fetch, the helper first says the cameras Blink
+  lists now (`{"cameras": [{id, name, network}]}`), and the streamer
+  takes them (`Blink.listed`), as it does a login's:
+  - **A new camera** becomes a device at once, before its first clip, and
+    shows in the status's list.
+  - **A renamed camera** keeps its device under its new name: the
+    status's list, and its next events (`cameraName`, `detail`), its
+    pipeline going on (`Streamer.CameraNow`). A clip's own camera name is
+    as old as the clip, so it names only a camera not known yet.
+  - **A camera Blink has left out of its list for 15 minutes**
+    (`GoneAfter`; a list can miss one for a moment) leaves the cameras
+    fetched and registered and the status's list, as a removed one does;
+    its device's events stay. It's kept as **gone** in `blink-state.json`
+    (`gone`, by its Blink ID, with its device), so one Blink lists again
+    is **its old device again**. A disconnect doesn't forget it.
+  - **A camera removed in the app** stays removed, listed or not.
+  - A fetch that fails before the helper says the cameras changes none.
+
+  The streamer's log says each change ("camera "Porch" (…) is now "Front
+  door"", "is no longer in the Blink account", "is back in the Blink
+  account").
 - **Remove** (`{remove: <device ID>}`): the camera leaves the cameras
   fetched and registered (its pipeline stops, its device no longer goes
   with the credentials requests, so it stops joining the profile's
@@ -173,7 +196,12 @@ recording going on all along):
 - `presence_streamer/internal/blink`: a login with a PIN relayed from the
   request (the request deleted after, the password in no file), the
   cameras' devices (a new camera from a fetch gets one too), clips handed
-  to their camera's device, the same request not handled twice; a wrong
+  to their camera's device, the same request not handled twice; the
+  cameras following the account (a new one listed is a device with no
+  clip yet, a renamed one keeps its device and isn't named back by an
+  older clip, one left out for a moment stays, one out for 15 minutes is
+  gone, remembered across a restart, and its old device again when it's
+  back; one removed in the app stays removed; no list, no change); a wrong
   password said and nothing kept; a refused token stops fetching, is
   tried again only after an hour, fetches again once Blink takes it
   (kept across a restart) and, still refused, stays so, said once;
@@ -185,7 +213,8 @@ recording going on all along):
   handed over once at the next fetch, a cut-off download deleted, nothing
   left in `blink-incoming/`. `main_cameras_test.go`: a clip through its
   camera's pipeline, its first upload failing verification, stored once
-  verified, then deleted from the device. The tests' clock starts at 2026-10-14
+  verified, then deleted from the device; the camera renamed, its
+  pipeline goes on and its next event says the new name. The tests' clock starts at 2026-10-14
   13:00 UTC, an hour after the fake clips, and runs at real speed, so the
   24-hour backfill always covers them. `rclone`: `Get`, and a missing object is
   `os.ErrNotExist`. `records`: a Blink camera's events say `os: Blink`.
@@ -213,6 +242,11 @@ recording going on all along):
   listed the day's two clips and the helper's `fetch` downloaded both
   (571 and 520 KB MP4s).
 
+- **The cameras' list with the real account** (2026-12-17, the Pi 4):
+  the new helper's `fetch` said the account's four cameras (Feeder,
+  Inside, Outside, Porch) where the streamer still had Garden, Inside
+  and Porch from October.
+
 ## Known limitations
 
 - **Only the leading streamer fetches.** Blink's login stays on the
@@ -230,3 +264,5 @@ recording going on all along):
   "add back" for one.
 - The removal is kept on the streamer that got it: a new leader that was
   logged in to Blink before still fetches a camera removed on another.
+- A camera deleted in Blink leaves the list 15 minutes later, not at
+  once; one renamed there keeps its old name on the events stored before.

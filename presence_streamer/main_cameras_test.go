@@ -158,6 +158,38 @@ func TestFetchedClipsAreDeletedOnceVerified(t *testing.T) {
 			if left, _ := os.ReadDir(incoming); len(left) != 0 {
 				t.Fatalf("left in incoming: %v", left)
 			}
+			// Renamed where it's kept: its pipeline goes on, and its next
+			// events say the new name.
+			p.set([]cameraRef{{DeviceID: "calm_quiet_camera", Name: "Front door"}}, true)
+			if ids := p.deviceIDs(); len(ids) != 1 {
+				t.Fatalf("pipelines %v", ids)
+			}
+			later := filepath.Join(incoming, "rec-"+kind+"-20261014T120100.mp4")
+			os.WriteFile(later, []byte("video"), 0o600)
+			if err := p.clip(ctx, cameraRef{DeviceID: "calm_quiet_camera", Name: "Front door"}, later); err != nil {
+				t.Fatal(err)
+			}
+			for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+				if events, _ := bucket.count("events/"); events == 2 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the renamed camera's clip wasn't stored")
+				}
+			}
+			renamed := 0
+			bucket.mu.Lock()
+			for key, data := range bucket.objects {
+				var event map[string]any
+				if strings.HasPrefix(key, "events/") && json.Unmarshal(data, &event) == nil &&
+					event["cameraName"] == "Front door" && event["detail"] == "Front door" {
+					renamed++
+				}
+			}
+			bucket.mu.Unlock()
+			if renamed != 1 {
+				t.Fatalf("%d events under the new name, want 1", renamed)
+			}
 		})
 	}
 }

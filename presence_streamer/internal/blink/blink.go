@@ -19,7 +19,11 @@
 //
 // Here, in the state folder: blink-token.json (blinkpy's token, mode 600:
 // never the password) and blink-state.json (the cameras' device IDs, the
-// cameras removed, and where fetching got to).
+// cameras removed, those Blink no longer lists, and where fetching got to).
+//
+// The account's cameras can change at any time (one added, renamed, moved
+// or deleted in Blink's app): every fetch brings the cameras Blink lists
+// now, and the devices follow them (listed).
 package blink
 
 import (
@@ -101,6 +105,10 @@ type saved struct {
 	// fetched, nor made devices again, till a disconnect forgets them (a
 	// new connect then makes each a new device).
 	Removed map[string]Camera `json:"removed,omitempty"`
+	// Gone are the cameras Blink no longer lists (deleted there), by their
+	// Blink ID, with their devices: not registered, nor in the status;
+	// their events stay. One Blink lists again is its old device again.
+	Gone map[string]Camera `json:"gone,omitempty"`
 	// Since is where fetching got to, in epoch seconds.
 	Since int64 `json:"since,omitempty"`
 	// Handled is the requestedAt of the last request handled.
@@ -135,6 +143,10 @@ type Blink struct {
 	Poll, Every, Backfill time.Duration
 	// PINWait is how long a PIN is waited for.
 	PINWait time.Duration
+	// GoneAfter is how long Blink must have left a camera out of its list
+	// before it leaves the cameras here (a list can miss one for a moment:
+	// its sync module unreachable).
+	GoneAfter time.Duration
 	// Retry is how often a login Blink refused is tried again (0: never,
 	// only a new login from the app brings fetching back).
 	Retry time.Duration
@@ -144,6 +156,8 @@ type Blink struct {
 	state     saved
 	lastFetch time.Time
 	status    Status
+	// missing is since when Blink's list has left out each camera.
+	missing map[string]time.Time
 }
 
 func (b *Blink) statePath() string { return filepath.Join(b.Dir, "blink-state.json") }
@@ -171,6 +185,9 @@ func (b *Blink) load() {
 	}
 	if b.state.Removed == nil {
 		b.state.Removed = map[string]Camera{}
+	}
+	if b.state.Gone == nil {
+		b.state.Gone = map[string]Camera{}
 	}
 }
 
@@ -364,12 +381,9 @@ func (b *Blink) login(ctx context.Context, req *Request) {
 	lines := bufio.NewScanner(stdout)
 	for lines.Scan() {
 		var answer struct {
-			State   string `json:"state"`
-			Error   string `json:"error"`
-			Cameras []struct {
-				ID   string `json:"id"`
-				Name string `json:"name"`
-			} `json:"cameras"`
+			State   string   `json:"state"`
+			Error   string   `json:"error"`
+			Cameras []Listed `json:"cameras"`
 		}
 		if json.Unmarshal(lines.Bytes(), &answer) != nil {
 			continue
@@ -384,12 +398,8 @@ func (b *Blink) login(ctx context.Context, req *Request) {
 			if b.state.Since == 0 {
 				b.state.Since = b.now().Add(-b.Backfill).Unix()
 			}
-			for _, c := range answer.Cameras {
-				// One removed stays so: a login doesn't add it again.
-				if _, removed := b.state.Removed[c.ID]; !removed {
-					b.camera(c.ID, c.Name)
-				}
-			}
+			// One removed stays so: a login doesn't add it again.
+			b.listed(answer.Cameras)
 			b.save()
 			b.announce(ctx)
 			b.Logf("blink: logged in as %s, %d camera(s)", req.Email, len(answer.Cameras))
@@ -432,14 +442,78 @@ func (b *Blink) fail(ctx context.Context, req *Request, why string) {
 	b.setStatus(ctx, Status{State: StateError, Error: why, Account: req.Email, RequestedAt: req.RequestedAt})
 }
 
-// camera is Blink camera id's device, made the first time it's seen.
+// Listed is a camera as Blink lists it (the helper's "cameras").
+type Listed struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// listed takes the cameras Blink lists now (a login's, a fetch's), so the
+// devices follow the account as it changes: a new camera becomes a device,
+// a renamed one is renamed, one gone and back is its old device again, and
+// one Blink has left out for GoneAfter leaves the cameras (gone: its
+// events stay). The cameras removed in the app stay removed. It says
+// whether the cameras changed, to be saved and announced.
+func (b *Blink) listed(cameras []Listed) bool {
+	changed := false
+	seen := map[string]bool{}
+	for _, c := range cameras {
+		if c.ID == "" {
+			continue
+		}
+		seen[c.ID] = true
+		if _, removed := b.state.Removed[c.ID]; removed {
+			continue
+		}
+		before, known := b.state.Cameras[c.ID]
+		if after, _ := b.camera(c.ID, c.Name); !known || after.Name != before.Name {
+			changed = true
+		}
+	}
+	if b.missing == nil {
+		b.missing = map[string]time.Time{}
+	}
+	for id, c := range b.state.Cameras {
+		if seen[id] {
+			delete(b.missing, id)
+			continue
+		}
+		since, was := b.missing[id]
+		if !was {
+			since = b.now()
+			b.missing[id] = since
+		}
+		if b.now().Sub(since) < b.GoneAfter {
+			continue
+		}
+		delete(b.missing, id)
+		delete(b.state.Cameras, id)
+		b.state.Gone[id] = c
+		b.Logf("blink: camera %q (%s) is no longer in the Blink account; its device's events stay", c.Name, c.DeviceID)
+		changed = true
+	}
+	return changed
+}
+
+// camera is Blink camera id's device, made the first time it's seen; one
+// that was gone from Blink's list is its old device again.
 func (b *Blink) camera(id, name string) (Camera, bool) {
 	if c, ok := b.state.Cameras[id]; ok {
 		if name != "" && c.Name != name {
+			b.Logf("blink: camera %q (%s) is now %q", c.Name, c.DeviceID, name)
 			c.Name = name
 			b.state.Cameras[id] = c
 		}
 		return c, false
+	}
+	if c, ok := b.state.Gone[id]; ok {
+		delete(b.state.Gone, id)
+		if name != "" {
+			c.Name = name
+		}
+		b.state.Cameras[id] = c
+		b.Logf("blink: camera %q is back in the Blink account, as device %s again", c.Name, c.DeviceID)
+		return c, true
 	}
 	c := Camera{ID: id, Name: name, DeviceID: b.NewDevice()}
 	b.state.Cameras[id] = c
@@ -486,7 +560,9 @@ func (b *Blink) fetch(ctx context.Context) {
 			State  string `json:"state"`
 			Error  string `json:"error"`
 			Latest int64  `json:"latest"`
-			Clip   *struct {
+			// The cameras Blink lists now; nil when the line isn't theirs.
+			Cameras *[]Listed `json:"cameras"`
+			Clip    *struct {
 				Camera string `json:"camera"`
 				Name   string `json:"name"`
 				File   string `json:"file"`
@@ -495,13 +571,30 @@ func (b *Blink) fetch(ctx context.Context) {
 		if json.Unmarshal([]byte(line), &answer) != nil {
 			continue
 		}
+		if answer.Cameras != nil {
+			// The account as it is now: its devices follow it.
+			if b.listed(*answer.Cameras) {
+				b.save()
+				b.announce(ctx)
+			}
+			continue
+		}
 		if c := answer.Clip; c != nil {
 			if _, removed := b.state.Removed[c.Camera]; removed {
 				// Removed: not handed over (the helper skips it).
 				os.Remove(c.File)
 				continue
 			}
-			camera, isNew := b.camera(c.Camera, c.Name)
+			// A clip names its camera as it was called when the clip was
+			// made: only a camera not known yet takes its name from one
+			// (Blink's list names the others, as they're called now).
+			name := c.Name
+			if _, known := b.state.Cameras[c.Camera]; known {
+				name = ""
+			} else if _, gone := b.state.Gone[c.Camera]; gone {
+				name = ""
+			}
+			camera, isNew := b.camera(c.Camera, name)
 			added = added || isNew
 			if added {
 				b.save()
